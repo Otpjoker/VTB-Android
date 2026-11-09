@@ -30,18 +30,18 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Check VTB source files
+      - name: Prepare web app
+        shell: bash
         run: |
           test -f index.html || (echo "::error::index.html is missing from the repository root"; exit 1)
+          mkdir -p www
+          cp index.html www/
           for item in assets css data js vendor; do
             if [ -d "$item" ]; then cp -R "$item" www/; fi
           done
-          mkdir -p www
-          cp index.html www/
           for item in manifest.json service-worker.js; do
             if [ -f "$item" ]; then cp "$item" www/; fi
           done
-        shell: bash
 
       - name: Install dependencies
         run: npm install
