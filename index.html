@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Formulaire de Visite VTB (Smart)</title>
+    <!-- Libs embarquées en local (exceljs 4.4.0, jspdf 2.5.1, jspdf-autotable 3.8.2) : fonctionnement 100% hors ligne -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <meta name="theme-color" content="#071F32">
+    <link rel="stylesheet" href="css/app.css">
+    <!-- defer : le HTML s'affiche sans attendre le parsing des libs ; l'ordre d'exécution est conservé -->
+    <script defer src="vendor/exceljs.min.js"></script>
+    <script defer src="vendor/jspdf.umd.min.js"></script>
+    <script defer src="vendor/jspdf-autotable.min.js"></script>
+    <script defer src="vendor/pdf.min.js"></script>
+    <script defer src="js/app.js"></script>
+    <script defer src="js/sw-register.js"></script>
+</head>
+<body>
+    <div id="toast" class="toast">Données sauvegardées !</div>
+    <div class="container">
+        <h1>Visite VTB</h1>
+
+        <!-- Dashboard (Étape 0) -->
+        <div class="step-content active" id="step-0">
+
+            <button type="button" class="btn btn-next" onclick="createNewInspection()" style="width: 100%; margin-bottom: 25px; padding: 20px; font-size: 1.2rem; display: flex; gap: 10px;">
+                Créer une nouvelle visite
+            </button>
+
+            <h2>Visites en cours / réalisées</h2>
+            <div style="margin-bottom:15px; display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-next" onclick="document.getElementById('importJsonInput').click()">Importer un JSON / une préparation</button>
+                <input type="file" id="importJsonInput" accept="application/json" style="display:none" onchange="importInspectionJSON(this.files[0]); this.value='';">
+                <button type="button" class="btn btn-camera" onclick="document.getElementById('compareFileInput').click()">Comparer deux visites</button>
+                <input type="file" id="compareFileInput" accept="application/json" multiple style="display:none" onchange="startComparison(this.files); this.value='';">
+            </div>
+            <div id="inspectionsList">
+                <p style="color: var(--text-muted);">Chargement des données...</p>
+            </div>
+
+            <details class="vtb-settings" id="vtbSettings"><summary id="settingsSummary">Réglages</summary>
+            <!-- Référentiel des sites : fourni avec l'appli (data/referentiel.json), mis à jour automatiquement -->
+            <div class="referentiel-sync-box">
+                <strong>Référentiel des sites</strong>
+                <small id="referentielStatus">Aucun référentiel chargé pour le moment.</small>
+            </div>
+
+            <div id="storageBox" class="storage-box"></div>
+
+            <button type="button" class="btn btn-prev" id="contrastBtn" onclick="vtbToggleContrast()" style="width:100%; margin-bottom:20px;">◐ Fort contraste (plein soleil)</button>
+
+            </details>
+        </div>
+
+        <div id="compareModalOverlay" role="dialog" aria-modal="true" aria-label="Comparaison de visites" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; overflow:auto;">
+            <div style="background:var(--surface); max-width:800px; margin:30px auto; border-radius:8px; padding:20px; max-height:85vh; overflow:auto;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h2 style="margin:0;">Comparaison des visites</h2>
+                    <button type="button" class="btn" onclick="document.getElementById('compareModalOverlay').style.display='none'">Fermer</button>
+                </div>
+                <div id="compareModalBody"></div>
+            </div>
+        </div>
+
+        <div class="progress-wrapper" id="progressWrapper">
+            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 10px; padding: 0 10px;">
+                <button type="button" class="btn btn-prev" style="padding: 8px 15px; font-size: 0.9rem;" onclick="returnToDashboard()">Tableau de bord</button>
+                <button type="button" class="btn gv-launch" style="padding: 8px 15px; font-size: 0.9rem;" onclick="gv.open()">Visite guidée</button>
+            </div>
+            <div class="progress-container" id="progressContainer">
+                <div class="step-indicator" onclick="goToStep(1)" id="ind-1">1. Infos Générales</div>
+                <div class="step-indicator" onclick="goToStep(2)" id="ind-2">2. Plans</div>
+                <div class="step-indicator" onclick="goToStep(3)" id="ind-3">3. Structure du bâtiment</div>
+                <div class="step-indicator" onclick="goToStep(4)" id="ind-4">4. Bilan</div>
+            </div>
+        </div>
+
+        <form id="inspectionForm">
+
+        <div class="step-content" id="step-1">
+            <h2>1. Informations Générales</h2>
+
+
+            <div class="section-extras" style="margin-top: 0; margin-bottom: 25px; background-color: #ecf0f1;">
+                <label>Recherche d'établissement (Manuel ou GPS) :</label>
+                <div class="search-tools">
+                    <div style="width: 100%; margin-bottom: 10px;">
+                        <label for="distRange" style="display: block; margin-bottom: 5px;">
+                            Rayon de recherche : <span id="distVal" style="font-weight:bold; color: var(--accent-color);">200</span> mètres
+                        </label>
+                        <input type="range" id="distRange" min="100" max="1000" step="50" value="200"
+                               oninput="document.getElementById('distVal').innerText = this.value">
+                    </div>
+
+            <div class="search-bar-container">
+                <div class="search-input-wrapper">
+                    <input type="text" id="searchInput" placeholder="Rechercher par nom..." oninput="handleSearch()">
+                    <div id="autocompleteList" class="autocomplete-list"></div>
+                </div>
+                <button type="button" class="btn-gps" onclick="locateGPS()">Localiser</button>
+            </div>
+                <small style="color: var(--text-muted);">Recherche à partir du référentiel VTB. Le GPS identifie les sites à proximité.</small>
+            </div>
+
+            <div class="info-grid">
+                <div class="form-group">
+                    <label>Établissement</label>
+                    <input type="text" id="f_etablissement" name="etablissement" readonly placeholder="Sera rempli automatiquement">
+                </div>
+                <div class="form-group">
+                    <label>Code équipement</label>
+                    <input type="text" id="f_code" name="code_equipement" readonly placeholder="Sera rempli automatiquement">
+                </div>
+                <div class="form-group">
+                    <label>Adresse complète</label>
+                    <input type="text" id="f_adresse" name="adresse" readonly placeholder="Sera rempli automatiquement">
+                </div>
+                <div class="form-group">
+                    <label>Élément bâti visité</label>
+                    <select id="f_element_bati" name="element_bati_lib" onchange="updateEBId()">
+                        <option value="">-- Sélectionnez d'abord un établissement --</option>
+                    </select>
+                    <input type="hidden" id="f_element_bati_id" name="element_bati_id">
+                </div>
+                <div class="form-group">
+                    <label>Date de la visite</label>
+                    <input type="date" name="date_visite" id="f_date" required>
+                </div>
+                <div class="form-group">
+                    <label>Agent(s) visiteur(s)</label>
+                    <input type="text" name="agents" placeholder="Nom(s) et prénom(s)">
+                </div>
+                <div class="form-group">
+                    <label>Direction gestionnaire</label>
+                    <input type="text" name="direction" list="dl_direction" autocomplete="off" placeholder="Choisir ou saisir…"><datalist id="dl_direction"><option value="DASCO" label="Affaires scolaires"><option value="DFPE" label="Familles et petite enfance"><option value="DJS" label="Jeunesse et sports"><option value="DEVE" label="Espaces verts et environnement"><option value="DAC" label="Affaires culturelles"><option value="DASES" label="Action sociale, enfance et santé"><option value="DILT" label="Immobilier, logistique et transports"><option value="DVD" label="Voirie et déplacements"><option value="DU" label="Urbanisme"></datalist>
+                </div>
+            </div>
+            <div class="prep-card" id="prepCard" onchange="logAction('preconisations', null, prepSummary())"><h3>🧰 Préconisations pour la visite</h3><p class="prep-hint" id="prepHint"></p><div class="prep-grid"><div class="prep-group"><h4>Accès en hauteur</h4><label class="prep-item"><input type="checkbox" name="prep_echelle" value="oui"> Échelle</label><label class="prep-item"><input type="checkbox" name="prep_nacelle" value="oui"> Nacelle / moyen d’accès spécifique</label><label class="prep-item"><input type="checkbox" name="prep_acces_toiture" value="oui"> Accès toiture (clé, trappe, ligne de vie)</label></div><div class="prep-group"><h4>Éclairage</h4><label class="prep-item"><input type="checkbox" name="prep_lampe" value="oui"> Lampe torche</label><label class="prep-item"><input type="checkbox" name="prep_lampe_frontale" value="oui"> Lampe frontale</label></div><div class="prep-group"><h4>Sécurité (EPI)</h4><label class="prep-item"><input type="checkbox" name="prep_casque" value="oui"> Casque</label><label class="prep-item"><input type="checkbox" name="prep_chaussures" value="oui"> Chaussures de sécurité</label><label class="prep-item"><input type="checkbox" name="prep_gants" value="oui"> Gants</label></div><div class="prep-group"><h4>Observation et relevé</h4><label class="prep-item"><input type="checkbox" name="prep_jumelles" value="oui"> Jumelles</label><label class="prep-item"><input type="checkbox" name="prep_appareil_photo" value="oui"> Tablette / appareil photo chargés</label><label class="prep-item"><input type="checkbox" name="prep_metre" value="oui"> Mètre, réglet (mesure des fissures)</label></div></div><label for="prep_autre">Autres moyens ou conditions d’accès (clés, autorisations, accompagnant…)</label><textarea id="prep_autre" name="prep_autre" rows="2"></textarea></div>
+            <div class="nav-buttons">
+                <button type="button" class="btn btn-prev" onclick="prevStep()">&#8592; Retour</button>
+                <button type="button" class="btn btn-save" onclick="manualSave()">Sauvegarder</button>
+                <button type="button" class="btn btn-next" onclick="nextStep()">Suivant &#8594;</button>
+            </div>
+        </div>
+        </div>
+
+        <div class="step-content" id="step-2">
+            <h2>2. Plans & Annotations</h2>
+
+            <div id="planPanel">
+            <div class="section-extras" style="margin-top:0;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                    <select id="planSelect" onchange="selectPlan(this.value)" style="flex:2; min-width:180px;"></select>
+                    <label class="btn btn-import" style="flex:1; min-width:180px; cursor:pointer; margin:0;">
+                        Importer des plans
+                        <input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none;" onchange="importPlan(event)">
+                    </label>
+                    <button type="button" class="btn" style="background:var(--danger-color); color:var(--surface); flex:1; min-width:140px;" onclick="deleteCurrentPlan()">Supprimer</button>
+                    <button type="button" class="btn" style="background:var(--secondary-color); color:var(--surface); flex:1; min-width:140px;" onclick="renameCurrentPlan()">Renommer</button>
+                </div>
+                <details class="vtb-help"><summary>Aide</summary><small style="color:var(--text-muted); display:block; margin-top:8px;">Importez un plan (image PNG/JPG). Cliquez dessus pour poser des marqueurs numérotés reliés au bilan, ou dessinez (ligne, rectangle, flèche, texte, main levée). Utilisez l'outil 🗑️ puis tapez sur un tracé pour le supprimer.</small></details>
+            </div>
+
+            <div id="planToolbar" style="display:none;">
+                <div class="plan-row-tools" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                    <button type="button" class="plan-tool-btn active" data-tool="pan" onclick="setPlanTool('pan')" title="Déplacer" aria-label="Déplacer">&#9995;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="marker" onclick="setPlanTool('marker')" title="Marqueur" aria-label="Marqueur">&#128205;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="line" onclick="setPlanTool('line')" title="Ligne" aria-label="Ligne">&#10133;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="rect" onclick="setPlanTool('rect')" title="Rectangle" aria-label="Rectangle">&#9645;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="circle" onclick="setPlanTool('circle')" title="Cercle" aria-label="Cercle">&#9711;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="arrow" onclick="setPlanTool('arrow')" title="Flèche" aria-label="Flèche">&#10148;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="pencil" onclick="setPlanTool('pencil')" title="Main levée" aria-label="Main levée">&#9998;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="text" onclick="setPlanTool('text')" title="Texte" aria-label="Texte">Aa</button>
+                    <button type="button" class="plan-tool-btn" data-tool="move" onclick="setPlanTool('move')" title="Déplacer un dessin (touchez-le puis glissez)" aria-label="Déplacer un dessin" style="width:auto; padding:0 10px;">&#10021; Dessin</button>
+                    <button type="button" class="plan-tool-btn" data-tool="delete" onclick="setPlanTool('delete')" title="Supprimer un élément" aria-label="Supprimer un élément">&#128465;</button>
+                    <span style="flex:1"></span>
+                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="planZoom(1.25)" aria-label="Zoom avant">&#128269;+</button>
+                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="planZoom(0.8)" aria-label="Zoom arrière">&#128269;-</button>
+                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="window.__planKeep = null; planResetView()">&#8635; Vue</button>
+                </div>
+                <div class="plan-row-colors" style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                    <span style="font-weight:bold; font-size:0.9rem;">Couleur :</span>
+                    <div class="plan-color-swatch active" style="background:var(--danger-color);" data-color="#FB394A" onclick="setPlanColor('#FB394A', this)" title="Non satisfaisant"></div>
+                    <div class="plan-color-swatch" style="background:var(--warning);" data-color="#FFCD00" onclick="setPlanColor('#FFCD00', this)" title="À surveiller"></div>
+                    <div class="plan-color-swatch" style="background:var(--success-color);" data-color="#3ECD2E" onclick="setPlanColor('#3ECD2E', this)" title="Satisfaisant"></div>
+                    <div class="plan-color-swatch" style="background:var(--primary-color);" data-color="#071F32" onclick="setPlanColor('#071F32', this)" title="Neutre"></div>
+                    <span style="font-weight:bold; font-size:0.9rem; margin-left:10px;">Épaisseur :</span>
+                    <input type="range" id="planWidthRange" min="1" max="10" value="3" style="flex:1; min-width:100px;">
+                </div>
+                <div class="plan-canvas-wrap" style="border:1px solid var(--border); border-radius:10px; overflow:hidden; background:#eef1f3; touch-action:none;">
+                    <canvas id="planCanvas" style="display:block; width:100%; height:55vh; touch-action:none;"></canvas>
+                </div>
+                <div id="planAnnotationList" style="margin-top:15px;"></div>
+            </div>
+            <p id="planEmptyMsg" style="color:var(--text-muted); text-align:center; padding:30px 0;">Aucun plan importé pour cette visite.</p>
+            </div><!-- /planPanel -->
+
+            <div class="nav-buttons">
+                <button type="button" class="btn btn-prev" onclick="prevStep()">&#8592; Retour</button>
+                <button type="button" class="btn btn-save" onclick="manualSave()">Sauvegarder</button>
+                <button type="button" class="btn btn-next" onclick="nextStep()">Suivant &#8594;</button>
+            </div>
+        </div>
+
+        <div class="step-content" id="step-3">
+            <h2>3. Structure du bâtiment</h2>
+            <p style="color:var(--text-muted); margin-bottom:15px;">Construisez l'arborescence du bâtiment (étages, extérieurs, sous-sols, locaux...). Cliquez sur un élément pour ouvrir sa fiche de visite.</p>
+            <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;"><input type="checkbox" id="filterAnomalies" onchange="treeFilterAnomalies=this.checked;renderTree()"> Anomalies uniquement (&#128308; critique / &#128992; vigilance)</label>
+            <div id="treeContainer" class="tree-container"></div>
+            <div class="gf-box-list">
+                <h3 style="color:var(--primary-color)">&#128257; Fiches globales</h3>
+                <p class="gf-help">Un même désordre qui se répète sur plusieurs locaux : saisi une seule fois, appliqué à tous les locaux cochés.</p>
+                <button type="button" class="btn btn-save" style="width:100%;margin-bottom:8px" onclick="openGlobalFiche()">&#65291; Nouvelle fiche globale</button>
+                <div id="globalList"></div>
+            </div>
+            <div class="nav-buttons">
+                <button type="button" class="btn btn-prev" onclick="prevStep()">&#8592; Retour</button>
+                <button type="button" class="btn btn-save" onclick="manualSave()">Sauvegarder</button>
+                <button type="button" class="btn btn-next" onclick="nextStep()">Suivant &#8594;</button>
+            </div>
+        </div>
+
+<div class="step-content" id="step-4"><h2>4. Bilan et Plan d'Actions</h2><div id="bilanAuto"></div><h3 class="bilan-sub">Actions complémentaires (facultatif)</h3><table class="checklist-table"><thead><tr><th>Actions requises</th><th>Détails</th><th>Suite à donner</th></tr></thead><tbody><tr><td data-label="Action requise"><strong>Mesures conservatoires et interventions d'urgence</strong></td><td data-label="Détails de l'action"><textarea name="action_det_92" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_92" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Court terme : surveillance, investigations complémentaires (année N)</strong></td><td data-label="Détails de l'action"><textarea name="action_det_93" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_93" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Moyen terme : travaux à programmer N+1 / N+2</strong></td><td data-label="Détails de l'action"><textarea name="action_det_94" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_94" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Long terme : travaux à programmer N+3 à N+5</strong></td><td data-label="Détails de l'action"><textarea name="action_det_96" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_96" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Long terme : travaux à envisager N+6 à N+10</strong></td><td data-label="Détails de l'action"><textarea name="action_det_98" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_98" rows="3"></textarea></td></tr></tbody></table><h2>Validation de l'inspection</h2><div class="info-grid"><div class="form-group"><label>Inspecteur(s)</label><input type="text" name="inspecteur_final"></div><div class="form-group"><label>Signature / Initiales</label><input type="text" name="signature"></div></div>
+
+            <div class="section-extras" style="margin-top:25px;">
+                <h2 style="margin-top:0;">Exports</h2>
+                <div style="display:flex; gap:15px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-submit" onclick="exportExcel()" style="flex:1; min-width:220px; background-color:var(--success-text); box-shadow: 0 4px 6px rgba(39,174,96,0.2);">&#128202; Exporter Excel</button>
+                    <button type="button" class="btn btn-submit" onclick="exportPDF()" style="flex:1; min-width:220px; background-color:#c0392b; box-shadow: 0 4px 6px rgba(192,57,43,0.2);">&#128196; Exporter Rapport PDF</button>
+                </div>
+                <small style="color:var(--text-muted); display:block; margin-top:10px;">L'export PDF compile la page de garde, la synthèse des désordres, les plans annotés et le détail du bilan.</small>
+            </div>
+
+            <div class="nav-buttons"><button type="button" class="btn btn-prev" onclick="prevStep()">&#8592; Retour</button><button type="button" class="btn btn-save" onclick="manualSave()">Sauvegarder</button></div></div>
+
+        </form>
+
+        <!-- ============================================================
+             ÉTAPE 2 : PLANS & ANNOTATIONS
+             Module additif : indépendant du <form>, ses données (plansData)
+             sont sauvegardées à part dans le même enregistrement d'inspection.
+        ============================================================= -->
+
+        <!-- MODE VISITE GUIDÉE : couche additive au-dessus du formulaire (mêmes données : structureTree / nodeData) -->
+        <div id="gvOverlay" role="dialog" aria-modal="true" aria-label="Visite guidée" aria-live="polite">
+            <div id="gvBar"><div id="gvCrumb"></div><div id="gvStat"></div><button type="button" id="gvTools" onclick="vtbTools.open()" aria-label="Boîte à outils" title="Boîte à outils">🧰</button><button type="button" id="gvQuit" onclick="gv.quit()">✕ Quitter</button></div>
+            <div id="gvBody"></div>
+            <div id="gvFoot"><div id="gvFootGrip" role="separator" aria-orientation="horizontal" aria-valuemin="14" aria-valuemax="72" aria-valuenow="28" aria-valuetext="28 % de la hauteur de l'écran" aria-label="Agrandir ou réduire le plan (glisser, ou toucher pour changer de taille)" tabindex="0" title="Glisser pour agrandir le plan"></div><div id="gvFootBar"><b id="gvFootTitle">&#128506; Plans <small style="font-weight:400">(touchez le plan pour modifier)</small></b><button type="button" id="gvPlansBtn" onclick="gv.plansEdit()">&#9998; Modifier</button></div><div id="gvFootHost"></div></div>
+
+            <div id="gvSnack"><span id="gvSnackMsg"></span><button type="button" onclick="gv.undo()">Annuler</button></div>
+        </div>
+
+        <div class="modal-overlay" id="nodeModalOverlay">
+            <div class="modal-box" role="dialog" aria-modal="true" aria-label="Fiche">
+                <h2 id="modalTitle">Élément</h2>
+                <div id="modalBody"></div>
+                <div class="modal-nav">
+                    <button type="button" class="btn btn-prev" onclick="closeNodeModal(false)">Fermer sans sauvegarder</button>
+                    <button type="button" class="btn btn-save" onclick="closeNodeModal(true)">Enregistrer et fermer</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================================
+             ANNOTATION DIRECTE SUR PHOTO (flèche / cercle / rectangle / main levée)
+             Même moteur de dessin que les plans, annotations stockées à part
+             (photoAnnotations, indexées par photoId) : la photo source n'est jamais modifiée.
+        ============================================================= -->
+        <div class="photo-annot-overlay" id="photoAnnotOverlay" role="dialog" aria-modal="true" aria-label="Annotation de photo">
+            <div class="photo-annot-box">
+                <div class="photo-annot-toolbar">
+                    <button type="button" class="plan-tool-btn active" data-tool="pan" onclick="setPhotoAnnotTool('pan')" title="Déplacer" aria-label="Déplacer">&#9995;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="arrow" onclick="setPhotoAnnotTool('arrow')" title="Flèche" aria-label="Flèche">&#10148;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="circle" onclick="setPhotoAnnotTool('circle')" title="Cercle" aria-label="Cercle">&#9711;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="rect" onclick="setPhotoAnnotTool('rect')" title="Rectangle" aria-label="Rectangle">&#9645;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="pencil" onclick="setPhotoAnnotTool('pencil')" title="Main levée" aria-label="Main levée">&#9998;</button>
+                    <button type="button" class="plan-tool-btn" data-tool="delete" onclick="setPhotoAnnotTool('delete')" title="Supprimer un tracé" aria-label="Supprimer un tracé">&#128465;</button>
+                    <span style="flex:1"></span>
+                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="photoAnnotZoom(1.25)" aria-label="Zoom avant">&#128269;+</button>
+                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="photoAnnotZoom(0.8)" aria-label="Zoom arrière">&#128269;-</button>
+                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="photoAnnotResetView()">&#8635; Vue</button>
+                </div>
+                <div class="photo-annot-toolbar">
+                    <span style="font-weight:bold; font-size:0.9rem;">Couleur :</span>
+                    <div class="plan-color-swatch active" style="background:var(--danger-color);" data-color="#FB394A" onclick="setPhotoAnnotColor('#FB394A', this)" title="Non satisfaisant"></div>
+                    <div class="plan-color-swatch" style="background:var(--warning);" data-color="#FFCD00" onclick="setPhotoAnnotColor('#FFCD00', this)" title="À surveiller"></div>
+                    <div class="plan-color-swatch" style="background:var(--success-color);" data-color="#3ECD2E" onclick="setPhotoAnnotColor('#3ECD2E', this)" title="Satisfaisant"></div>
+                    <div class="plan-color-swatch" style="background:var(--primary-color);" data-color="#071F32" onclick="setPhotoAnnotColor('#071F32', this)" title="Neutre"></div>
+                </div>
+                <canvas id="photoAnnotCanvas"></canvas>
+                <div class="nav-buttons" style="margin-top:0; padding-top:0; border-top:none;">
+                    <button type="button" class="btn btn-prev" onclick="closePhotoAnnotator()">Fermer</button>
+                    <button type="button" class="btn" style="background:var(--danger-color); color:var(--surface); flex:1;" onclick="deleteCurrentAnnotatedPhoto()">&#128465; Supprimer la photo</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

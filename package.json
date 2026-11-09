@@ -1,17 +1,13 @@
 {
-  "name": "vtb-android",
+  "name": "vtb",
   "version": "1.0.0",
-  "private": true,
-  "description": "Build Android de VTB avec Capacitor",
+  "description": "",
+  "main": "service-worker.js",
   "scripts": {
-    "android:sync": "cap sync android",
-    "android:open": "cap open android"
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "dependencies": {
-    "@capacitor/android": "^7.4.3",
-    "@capacitor/core": "^7.4.3"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "^7.4.3"
-  }
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
 }
