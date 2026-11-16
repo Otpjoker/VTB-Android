@@ -2064,6 +2064,7 @@
 
         let currentPlanIndex = -1;
         let planTool = 'pan';
+        let pendingRoomMarkerId = null; // local choisi avant de toucher son emplacement sur le plan
         let planColor = '#FB394A';
         let planView = { scale: 1, offsetX: 0, offsetY: 0 };
         let planCanvas = null, planCtx = null, planImageEl = null;
@@ -2219,6 +2220,7 @@
         // --- Outils / couleurs ---
         function setPlanTool(tool) {
             planTool = tool;
+            if (tool !== 'room') pendingRoomMarkerId = null;
             document.querySelectorAll('.plan-tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
         }
         function setPlanColor(color, el) {
@@ -2387,7 +2389,7 @@
             if (planTool === 'pan') { planDragStart = { px, py, ox: planView.offsetX, oy: planView.offsetY }; return; }
             // Marqueur / texte / suppression : l'action part au RELÂCHEMENT d'un simple toucher (pas d'un glissement
             // ni d'un pincement) ; un glissement à un doigt déplace le plan.
-            if (['delete', 'marker', 'text', 'trk'].includes(planTool)) {
+            if (['delete', 'marker', 'room', 'text', 'trk'].includes(planTool)) {
                 planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w };
                 return;
             }
@@ -2473,6 +2475,7 @@
                     const world = toWorld(t.px, t.py);
                     if (t.tool === 'trk') trkTap(world.x, world.y);
                     else if (t.tool === 'marker') addMarkerAt(world.x, world.y);
+                    else if (t.tool === 'room') addRoomMarkerAt(world.x, world.y);
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
                         if (hitId) { deleteAnnotation(hitId); showToast('Élément supprimé'); }
@@ -2493,6 +2496,105 @@
                 planDrawingAnnot = null;
                 redrawPlan();
             }
+        }
+
+        // Choix d'un local puis placement de son repère sur le plan.
+        function chooseRoomForPlanMarker(rooms) {
+            return new Promise(resolve => {
+                const bd = document.createElement('div');
+                bd.className = 'ui-bd';
+                const sh = document.createElement('div');
+                sh.className = 'ui-sheet';
+                sh.setAttribute('role', 'dialog');
+                sh.setAttribute('aria-modal', 'true');
+                const title = document.createElement('div');
+                title.className = 'ui-title';
+                title.textContent = 'Identifier un local sur le plan';
+                const msg = document.createElement('div');
+                msg.className = 'ui-msg';
+                msg.textContent = 'Choisissez le local à repérer. Vous pourrez ensuite toucher son emplacement sur le plan.';
+                const select = document.createElement('select');
+                select.className = 'ui-in';
+                select.style.width = '100%';
+                rooms.forEach(room => {
+                    const opt = document.createElement('option');
+                    opt.value = room.id;
+                    opt.textContent = room.path;
+                    select.appendChild(opt);
+                });
+                const btns = document.createElement('div');
+                btns.className = 'ui-btns';
+                const cancel = document.createElement('button');
+                cancel.type = 'button'; cancel.className = 'ui-btn ui-cancel'; cancel.textContent = 'Annuler';
+                const ok = document.createElement('button');
+                ok.type = 'button'; ok.className = 'ui-btn ui-ok'; ok.textContent = 'Choisir';
+                let done = false;
+                const finish = value => {
+                    if (done) return;
+                    done = true;
+                    document.removeEventListener('keydown', onKey, true);
+                    bd.classList.remove('open');
+                    setTimeout(() => bd.remove(), 200);
+                    resolve(value);
+                };
+                const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); finish(null); } };
+                cancel.onclick = () => finish(null);
+                ok.onclick = () => finish(select.value || null);
+                bd.addEventListener('click', e => { if (e.target === bd) finish(null); });
+                document.addEventListener('keydown', onKey, true);
+                btns.append(cancel, ok);
+                sh.append(title, msg, select, btns);
+                bd.appendChild(sh);
+                document.body.appendChild(bd);
+                requestAnimationFrame(() => bd.classList.add('open'));
+                setTimeout(() => select.focus({ preventScroll: true }), 100);
+            });
+        }
+
+        async function startRoomMarker() {
+            const plan = plansData[currentPlanIndex];
+            if (!plan) { showToast("Importez d'abord un plan.", 'error'); return; }
+            const rooms = [];
+            const walk = (node, path) => {
+                if (!node) return;
+                const nextPath = node.id === 'root' ? path : path.concat(node.label || 'Sans nom');
+                const children = node.children || [];
+                if (node.id !== 'root' && node.type !== 'batiment' && children.length === 0) {
+                    rooms.push({ id: node.id, path: nextPath.join(' › ') });
+                }
+                children.forEach(child => walk(child, nextPath));
+            };
+            walk(structureTree || defaultTree(), []);
+            if (!rooms.length) { showToast("Créez d'abord les niveaux et les locaux dans l'étape 3.", 'error'); return; }
+            const selectedId = await chooseRoomForPlanMarker(rooms);
+            if (!selectedId) return;
+            pendingRoomMarkerId = selectedId;
+            setPlanTool('room');
+            showToast('Touchez le plan à l’emplacement de « ' + ((findNode(selectedId) || {}).label || 'ce local') + ' ».');
+        }
+
+        function addRoomMarkerAt(x, y) {
+            const plan = plansData[currentPlanIndex];
+            const node = pendingRoomMarkerId && findNode(pendingRoomMarkerId);
+            if (!plan || !node) {
+                pendingRoomMarkerId = null;
+                setPlanTool('pan');
+                showToast("Le local sélectionné n'existe plus. Recommencez.", 'error');
+                return;
+            }
+            const num = plan.annotations.filter(a => a.type === 'marker').length + 1;
+            plan.annotations.push({
+                id: 'a' + Date.now(), type: 'marker', markerKind: 'room',
+                color: '#3553CF', x, y, num, link: 'Local : ' + node.label,
+                nodeId: node.id, roomLabel: node.label
+            });
+            logAction('marqueur_local_plan', node.id, plan.name + ' — ' + node.label);
+            pendingRoomMarkerId = null;
+            setPlanTool('pan');
+            saveDataDebounced(true);
+            redrawPlan();
+            renderAnnotationList();
+            showToast('Repère ajouté pour « ' + node.label + ' ».');
         }
 
         function addMarkerAt(x, y) {
@@ -3168,6 +3270,16 @@
                 return;
             }
             container.innerHTML = markers.map(a => {
+                if (a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel)) {
+                    const room = a.nodeId && findNode(a.nodeId);
+                    const roomName = room ? room.label : (a.roomLabel || 'Local supprimé');
+                    return `<div class="plan-annot-row" style="flex-wrap:wrap;">
+                        <span class="plan-annot-badge" style="background:${a.color || '#3553CF'}">${a.num}</span>
+                        <strong style="min-width:90px;">🚪 ${escapeHtml(roomName)}</strong>
+                        <small style="color:var(--text-muted);">Repère de local</small>
+                        <button type="button" class="btn" style="padding:6px 10px; background:var(--danger-color); color:var(--surface); flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button>
+                    </div>`;
+                }
                 const structKey = a.nodeId && a.critName ? a.nodeId + '::' + a.critName : '';
                 const isManual = !!a.link && !structKey;
                 const options = obs.map(o => {
