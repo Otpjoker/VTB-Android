@@ -2217,11 +2217,14 @@
             planCanvas = document.getElementById('planCanvas');
             if (!planCanvas) return;
             planCtx = planCanvas.getContext('2d');
+            // Force le comportement tactile du canvas sur Safari iOS et Chrome Android.
+            planCanvas.style.touchAction = 'none';
+            planCanvas.style.webkitUserSelect = 'none';
             trkInitUI();
-            planCanvas.addEventListener('pointerdown', onPlanPointerDown);
-            planCanvas.addEventListener('pointermove', onPlanPointerMove);
-            planCanvas.addEventListener('pointerup', onPlanPointerUp);
-            planCanvas.addEventListener('pointercancel', onPlanPointerUp);
+            planCanvas.addEventListener('pointerdown', onPlanPointerDown, { passive: false });
+            planCanvas.addEventListener('pointermove', onPlanPointerMove, { passive: false });
+            planCanvas.addEventListener('pointerup', onPlanPointerUp, { passive: false });
+            planCanvas.addEventListener('pointercancel', onPlanPointerUp, { passive: false });
             planCanvas.addEventListener('lostpointercapture', e => { planPointers.delete(e.pointerId); if (planPointers.size < 2) { planPinchStartDist = null; planPinch = null; } });
             planCanvas.addEventListener('wheel', onPlanWheel, { passive: false });
             const widthRange = document.getElementById('planWidthRange');
@@ -2337,8 +2340,12 @@
         }
 
         async function onPlanPointerDown(e) {
+            // Empêche le navigateur de transformer le geste en défilement/zoom de page.
+            if (e.cancelable) e.preventDefault();
             if (e.isPrimary) { planPointers.clear(); planPinchStartDist = null; planPinch = null; } // un 1er doigt = plus aucun autre doigt actif (évite un « pincement » fantôme qui bloque zoom et déplacement)
-            planCanvas.setPointerCapture(e.pointerId);
+            // La capture n'est pas disponible ou peut échouer sur certaines versions de WebKit.
+            // Elle ne doit jamais interrompre le traitement du toucher.
+            try { if (planCanvas.setPointerCapture) planCanvas.setPointerCapture(e.pointerId); } catch (err) { /* capture facultative */ }
             const rect = planCanvas.getBoundingClientRect();
             const px = e.clientX - rect.left, py = e.clientY - rect.top;
             planPointers.set(e.pointerId, { x: px, y: py });
@@ -2379,6 +2386,7 @@
         }
 
         function onPlanPointerMove(e) {
+            if (e.cancelable) e.preventDefault();
             if (!planPointers.has(e.pointerId)) return;
             const rect = planCanvas.getBoundingClientRect();
             const px = e.clientX - rect.left, py = e.clientY - rect.top;
