@@ -616,3 +616,24 @@ textarea.gv-in{min-height:80px;padding:12px}
             .pz-ui { position: absolute; right: 8px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 6px; }
         .pz-ui button { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid #7B8A99; background: rgba(255,255,255,.95); color: var(--primary-color); font-size: 1.25rem; font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,.18); }
         .pz-ui button:active { transform: scale(.94); background: var(--accent-soft); }
+
+/* ===== Synthèse de visite : lecture rapide et contrôle avant clôture ===== */
+.bilan-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.bilan-pct { font-size:2rem; font-weight:800; color:var(--primary-color); }
+.bilan-verdict { margin:0; font-weight:600; }
+.bilan-tiles { display:flex; flex-direction:column; gap:6px; }
+.bilan-tile { background:#fff; border:1px solid var(--border); border-left-width:5px; border-radius:8px; padding:8px 12px; }
+.bilan-tile summary { cursor:pointer; font-size:.95rem; min-height:28px; }
+.bilan-tile summary b { font-size:1.15rem; margin-right:6px; }
+.bilan-tile.crit { border-left-color:var(--danger-color); }
+.bilan-tile.warn { border-left-color:var(--warning); }
+.bilan-tile.ok { border-left-color:var(--success-color); }
+.bilan-tile.plan { border-left-color:var(--secondary-color); }
+.bilan-tile.na { border-left-color:var(--text-muted); }
+.bilan-tile.empty { opacity:.55; }
+.bilan-tile.empty summary { cursor:default; }
+.bilan-list { margin:8px 0 0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:.9rem; }
+.bilan-todo { background:#FFF4F4; border:1px solid var(--danger-color); border-radius:8px; padding:10px 12px; }
+.bilan-todo.ok { background:#F1FBF0; border-color:var(--success-color); }
+.bilan-todo ul { margin:6px 0; padding-left:18px; }
+.bilan-todo small { display:block; margin-top:6px; color:var(--text-muted); }
