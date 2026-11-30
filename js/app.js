@@ -1,3 +1,4 @@
+        const VTB_VERSION = '1.1.0';
         // Le référentiel est fourni avec l'appli (data/referentiel.json, mis en cache par le service worker)
         // et recopié dans IndexedDB (object store "referentielStore") : voir applyEmbeddedReferentiel().
         // Usage 100% hors ligne dès la première ouverture réussie avec du réseau.
@@ -544,18 +545,22 @@
         }
         function renderBilanAuto() {
             const box = document.getElementById('bilanAuto'); if (!box) return;
-            const st = bilanStats(), all = liveIssues(), prio = topPriorities(all, 5);
-            const pct = st.total ? Math.round(100 * st.vus / st.total) : 0, noDelai = all.filter(i => !i.delai).length;
-            const e = escapeHtml;
-            box.innerHTML = '<div class="bilan-card"><h3>Bilan automatique</h3>'
-                + '<div class="bilan-chips"><span><b>' + pct + ' %</b> du parcours (' + st.vus + '/' + st.total + ')</span><span>✅ ' + st.ras + ' RAS</span><span>⚠️ ' + st.an + ' avec désordre' + (st.an > 1 ? 's' : '') + '</span>'
-                + '<span>🚫 ' + st.inacc + ' non visité' + (st.inacc > 1 ? 's' : '') + (st.nobs ? ' (dont ' + st.nobs + ' non observable' + (st.nobs > 1 ? 's' : '') + ')' : '') + '</span></div>'
-                + (prio.length ? '<h4>Priorités d\'intervention (' + prio.length + ' sur ' + all.length + ')</h4><ol class="bilan-prio">'
-                    + prio.map(i => '<li><span class="bilan-d">' + e(i.delai ? delaiLabel(i.delai) : 'Délai à préciser') + '</span> <b>' + e(critLabel(i.crit)) + '</b> — ' + e(i.place) + ' : ' + e(i.critere) + (i.value ? ' (' + e(i.value) + ')' : '') + '</li>').join('') + '</ol>'
-                    + (all.length > prio.length ? '<small>+ ' + (all.length - prio.length) + ' autre(s) désordre(s), détaillé(s) dans le rapport.</small>' : '')
-                    + (noDelai ? '<small class="bilan-warn">' + noDelai + ' désordre(s) sans délai : à préciser dans la visite guidée.</small>' : '')
-                  : '<p>Aucun désordre relevé pour le moment.</p>')
-                + '</div>';
+            const st = bilanStats(), all = liveIssues(), sorted = topPriorities(all, all.length), pct = st.total ? Math.round(100 * st.vus / st.total) : 0;
+            const e = escapeHtml, noDelai = all.filter(i => !i.delai).length;
+            const nonVisites = [];
+            (function walk(n) { const f = ((nodeData[n.id] || {}).fields) || {}; if (n.id !== 'root' && !n.children?.length && !f.visite_ras && !nodeGravity(n) && !f.visite_inaccessible) nonVisites.push(n.label); if (f.visite_inaccessible) nonVisites.push(n.label + ' — ' + (f.visite_inaccessible_motif || 'Motif non précisé')); (n.children || []).forEach(walk); })(structureTree || defaultTree());
+            const levelCounts = {}, delaiCounts = {}, critCounts = {};
+            all.forEach(i => { const level = i.gravity === 'red' ? 'Critique' : 'À surveiller'; levelCounts[level]=(levelCounts[level]||0)+1; const d=i.delai?delaiLabel(i.delai):'À préciser'; delaiCounts[d]=(delaiCounts[d]||0)+1; const c=critLabel(i.crit); critCounts[c]=(critCounts[c]||0)+1; });
+            const globalSummary=(globalFiches||[]).map(g=>'<li><b>'+e(g.objet||g.critere||'Fiche globale')+'</b> — '+(g.nodes||[]).length+' local(aux)</li>').join('');
+            const planSummary=(plansData||[]).map(p=>{const anns=p.annotations||[];const photos=anns.reduce((n,a)=>n+(Array.isArray(a.photos)?a.photos.length:0),0);return '<li><b>'+e(p.name)+'</b> — '+anns.filter(a=>a.type==='marker').length+' marqueur(s), '+(photos)+' photo(s) liée(s)</li>';}).join('');
+            const renderCountList=o=>Object.keys(o).map(k=>'<li>'+e(k)+' : '+o[k]+'</li>').join('')||'<li>Aucun</li>';
+            const priorities=sorted.slice(0,5).map(i=>'<li><span class="bilan-d">'+e(i.delai?delaiLabel(i.delai):'Délai à préciser')+'</span> <b>'+e(critLabel(i.crit))+'</b> — '+e(i.place)+' : '+e(i.critere)+(i.value?' ('+e(i.value)+')':'')+'</li>').join('');
+            const extra=sorted.slice(5).map(i=>'<li><span class="bilan-d">'+e(i.delai?delaiLabel(i.delai):'Délai à préciser')+'</span> <b>'+e(critLabel(i.crit))+'</b> — '+e(i.place)+' : '+e(i.critere)+(i.value?' ('+e(i.value)+')':'')+'</li>').join('');
+            box.innerHTML='<div class="bilan-card"><h3>Bilan automatique</h3><div class="bilan-chips"><span><b>'+pct+' %</b> du parcours ('+st.vus+'/'+st.total+')</span><span>✅ '+st.ras+' RAS</span><span>⚠️ '+st.an+' avec désordre</span><span>🚫 '+st.inacc+' inaccessible/non visité</span></div>'
+                +'<h4>Répartition des désordres — niveau</h4><ul>'+renderCountList(levelCounts)+'</ul><h4>Répartition — délai</h4><ul>'+renderCountList(delaiCounts)+'</ul><h4>Répartition — importance du critère</h4><ul>'+renderCountList(critCounts)+'</ul>'
+                +'<h4>Locaux non visités / motifs</h4><ul>'+ (nonVisites.map(x=>'<li>'+e(x)+'</li>').join('')||'<li>Aucun</li>')+'</ul>'
+                +'<h4>Plans et annotations</h4><ul>'+ (planSummary||'<li>Aucun plan</li>')+'</ul><h4>Fiches globales</h4><ul>'+ (globalSummary||'<li>Aucune fiche globale</li>')+'</ul>'
+                +(sorted.length?'<h4>Priorités d\'intervention ('+sorted.length+')</h4><ol class="bilan-prio">'+priorities+'</ol>'+(extra?'<div id="bilanMore" style="display:none"><ol class="bilan-prio" start="6">'+extra+'</ol></div><button type="button" class="btn" onclick="document.getElementById(\'bilanMore\').style.display=\'block\';this.remove()">Voir plus ('+(sorted.length-5)+')</button>':'')+(noDelai?'<small class="bilan-warn">'+noDelai+' désordre(s) sans délai.</small>':''):'<p>Aucun désordre relevé.</p>')+'</div>';
         }
         // --- BOÎTE À OUTILS (visite guidée) : lampe, jumelles, niveau, boussole, repère rapide ---
         const vtbTools = (() => {
@@ -617,7 +622,7 @@
             function pin() {
                 if (typeof trk === 'undefined' || trk.phase !== 'on' || !trk.planId) { showToast('Activez le suivi sur le plan (« Me placer ») pour poser un repère.', 'error'); return; }
                 const plan = plansData.find(q => q.id === trk.planId); if (!plan) return;
-                const num = plan.annotations.filter(a => a.type === 'marker').length + 1;
+                const num = nextMarkerNum(plan, '#3553CF');
                 plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: '#2B47D0', x: trk.x, y: trk.y, num, link: '' });
                 logAction('marqueur_plan', null, plan.name + ' — repère rapide ' + num);
                 saveDataDebounced(true); trkRedrawSoon(); try { renderAnnotationList(); } catch (e) { /* liste absente */ }
@@ -1764,7 +1769,7 @@
                 <div class="tree-node-row">
                     <span class="tree-toggle" onclick="toggleNode('${node.id}')">${hasChildren ? (node.collapsed ? '&#9656;' : '&#9662;') : ''}</span>
                     <span class="tree-icon">${TYPE_ICONS[node.type] || '📦'}</span>
-                    <span class="tree-label" onclick="openNodeForm('${node.id}')">${escapeHtml(node.label)}</span>
+                    <span class="tree-label" onclick="gv.openAt('${node.id}')">${escapeHtml(node.label)}</span>
                     ${filled ? '<span class="tree-filled-badge">&#10004;</span>' : ''}${nodeBadge(node)}${gfs.length ? `<span class="tree-fg" role="button" aria-label="Fiches globales de cet élément" onclick="openGlobalList('${node.id}')">&#128257; ${gfs.length}</span>` : ''}
                     <span class="tree-actions">
                         <button type="button" title="Renommer" onclick="renameNode('${node.id}')" aria-label="Renommer">&#9998;</button>
@@ -2573,6 +2578,18 @@
             showToast('Touchez le plan à l’emplacement de « ' + ((findNode(selectedId) || {}).label || 'ce local') + ' ».');
         }
 
+        function markerGroup(a) {
+            const c = String(a && a.color || '').toUpperCase();
+            return (c === '#2B47D0' || c === '#3553CF') ? 'blue' : c;
+        }
+        function nextMarkerNum(plan, color) {
+            const group = markerGroup({ color });
+            return (plan.annotations || []).filter(a => a.type === 'marker' && markerGroup(a) === group).length + 1;
+        }
+        function renumberMarkerGroups(plan) {
+            const counts = new Map();
+            (plan.annotations || []).forEach(a => { if (a.type !== 'marker') return; const g = markerGroup(a); const n = (counts.get(g) || 0) + 1; counts.set(g, n); a.num = n; });
+        }
         function addRoomMarkerAt(x, y) {
             const plan = plansData[currentPlanIndex];
             const node = pendingRoomMarkerId && findNode(pendingRoomMarkerId);
@@ -2582,7 +2599,7 @@
                 showToast("Le local sélectionné n'existe plus. Recommencez.", 'error');
                 return;
             }
-            const num = plan.annotations.filter(a => a.type === 'marker').length + 1;
+            const num = nextMarkerNum(plan, planColor);
             plan.annotations.push({
                 id: 'a' + Date.now(), type: 'marker', markerKind: 'room',
                 color: '#3553CF', x, y, num, link: 'Local : ' + node.label,
@@ -2600,7 +2617,7 @@
         function addMarkerAt(x, y) {
             const plan = plansData[currentPlanIndex];
             if (!plan) return;
-            const num = plan.annotations.filter(a => a.type === 'marker').length + 1;
+            const num = nextMarkerNum(plan, '#2B47D0');
             plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: planColor, x, y, num, link: '' });
             logAction('marqueur_plan', null, plan.name + ' — marqueur ' + num);
             saveDataDebounced(true);
@@ -2859,7 +2876,7 @@
             if (trk.phase !== 'on' || !trk.planId) return false;
             const plan = plansData.find(q => q.id === trk.planId); if (!plan) return false;
             const obs = collectAllObservations().find(o => o.nodeId === nodeId && o.critName === critName);
-            const num = plan.annotations.filter(a => a.type === 'marker').length + 1;
+            const num = nextMarkerNum(plan, obs && obs.gravity === 'red' ? '#FB394A' : '#F5A623');
             plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: obs && obs.gravity === 'red' ? '#FB394A' : '#F5A623', x: trk.x, y: trk.y, num, link: obs ? obs.label + ' : ' + obs.value : '', nodeId, critName });
             logAction('marqueur_plan', null, plan.name + ' — marqueur ' + num + ' (auto)');
             saveDataDebounced(true); trkRedrawSoon(); try { renderAnnotationList(); } catch (e) { /* liste absente */ }
@@ -3385,7 +3402,7 @@
             if (idx === -1) return;
             const wasMarker = plan.annotations[idx].type === 'marker';
             plan.annotations.splice(idx, 1);
-            if (wasMarker) { let n = 1; plan.annotations.forEach(a => { if (a.type === 'marker') a.num = n++; }); }
+            if (wasMarker) renumberMarkerGroups(plan);
             saveDataDebounced(true);
             redrawPlan();
             renderAnnotationList();
@@ -3778,7 +3795,9 @@
                         if(key === 'f_element_bati_innerHTML') continue;
                         const elements = form.elements[key];
                         if(elements) {
-                            if(elements.type === "radio" || elements.length > 0) {
+                            if (elements.tagName === "SELECT") {
+                                elements.value = data.fields[key];
+                            } else if(elements.type === "radio" || elements.length > 0) {
                                 Array.from(elements).forEach(el => { if(el.value === data.fields[key]) el.checked = true; });
                             } else if(elements.type === "checkbox") {
                                 elements.checked = (elements.value === data.fields[key]); // case seule (ex. préconisations) : .value ne la coche pas
@@ -4069,12 +4088,6 @@
             });
         }
 
-        document.querySelectorAll('#step-4 .checklist-table tbody tr').forEach(tr => {
-            const strong = tr.querySelector('td strong');
-            const ta = tr.querySelectorAll('textarea');
-            data.bilan.push({ label: strong ? strong.textContent.trim() : '', det: ta[0] ? ta[0].value.trim() : '', suite: ta[1] ? ta[1].value.trim() : '' });
-        });
-
         // Liste à plat des désordres (critique / vigilance) pour la synthèse
         const pushIssues = (section, place, rows) => rows.forEach(r => {
             if (r.gravity === 'red' || r.gravity === 'orange') data.issues.push({ gravity: r.gravity, section, place, critere: r.critere, value: r.value + (r.lien ? ' - Lien : ' + r.lien : ''), crit: r.crit || '', delai: r.delai || '' });
@@ -4318,9 +4331,6 @@
         {
             const ws = addSheet('4. Bilan');
             titleBar(ws, 'Bilan et plan d\'actions', 3);
-            headerRow(ws, ['Actions requises', 'Détails', 'Suite à donner']);
-            [42, 60, 45].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-            data.bilan.forEach((b, i) => { const r = ws.addRow([b.label, b.det, b.suite]); styleCells(r, i % 2 === 1); r.getCell(1).font = { bold: true }; });
             ws.addRow([]);
             [['Visiteur(s)', data.inspecteur], ['Signature / Initiales', data.signature]].forEach(([k, v]) => {
                 const r = ws.addRow([k, v]); styleCells(r, false); r.getCell(1).font = { bold: true };
@@ -4558,9 +4568,6 @@
                     { 0: { cellWidth: 70 }, 1: { cellWidth: 150 } });
             });
         }
-        const bilanRows = data.bilan.filter(b => b.det || b.suite)
-            .map(b => [{ content: T(b.label), styles: { fontStyle: 'bold', textColor: [60, 60, 60] } }, T(b.det), T(b.suite)]);
-        if (bilanRows.length) { h3('Actions complémentaires'); table(['Actions requises', 'Détails', 'Suite à donner'], bilanRows, { 0: { cellWidth: 140 } }); }
         table(['Validation', '', ''], [
             [{ content: 'Visiteur(s)', styles: { fontStyle: 'bold', textColor: [60, 60, 60] } }, { content: T(data.inspecteur), colSpan: 2 }],
             [{ content: 'Signature / Initiales', styles: { fontStyle: 'bold', textColor: [60, 60, 60] } }, { content: T(data.signature), colSpan: 2 }]
@@ -4864,6 +4871,13 @@ const gv = (function () {
             plansBtn();
             if (!edit) { saveDataDebounced(true); if (typeof setPlanTool === 'function') setPlanTool('pan'); }
             setTimeout(renderPlansUI, 50);
+        },
+        openAt(nodeId) {
+            const node = findNode(nodeId); if (!node) return;
+            const lv = levels().find(l => l.id === node.id || (function has(n) { return (n.children || []).some(c => c.id === node.id || has(c)); })(l));
+            if (!lv) { showToast('Ce nœud ne correspond pas à un local visitable.', 'error'); return; }
+            this.open();
+            S.niv = lv.id; S.loc = node.id; S.screen = 'local'; render(true);
         },
         open() {
             if (!currentInspectionId || !structureTree) { showToast('Ouvrez ou créez une visite.', 'error'); return; }
