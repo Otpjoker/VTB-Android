@@ -577,8 +577,8 @@
             const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i));
             if (noDelai.length) warns.push(vtbCountLabel(noDelai.length, 'désordre', 'désordres') + ' sans délai d’intervention');
             if (noCrit.length) warns.push(vtbCountLabel(noCrit.length, 'désordre', 'désordres') + ' sans importance précisée');
-            if (noPhoto.length) warns.push(noPhoto.length + ' ' + vtbCountLabel(noPhoto.length, 'désordre non satisfaisant', 'désordres non satisfaisants') + ' sans photo');
-            if (notSeen.length) warns.push(notSeen.length + ' ' + vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' sans aucune saisie');
+            if (noPhoto.length) warns.push(vtbCountLabel(noPhoto.length, 'désordre non satisfaisant', 'désordres non satisfaisants') + ' sans photo');
+            if (notSeen.length) warns.push(vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' sans aucune saisie');
             const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
             const nbFg = (globalFiches || []).length;
             const verdict = !all.length ? 'Aucun désordre relevé pour le moment.'
@@ -588,7 +588,7 @@
                 + '<p class="bilan-verdict">' + e(verdict) + '</p>'
                 + '<div class="bilan-tiles">'
                 + tile('ok', st.ras, 'RAS', [], null)
-                + tile('crit', red.length, 'non satisfaisant' + (red.length > 1 ? 's' : ''), red)
+                + tile('crit', red.length, vtbCountLabel(red.length, 'non satisfaisant', 'non satisfaisants'), red)
                 + tile('warn', orange.length, 'à surveiller', orange)
                 + tile('crit', urgent.length, vtbCountLabel(urgent.length, 'mesure conservatoire / urgence', 'mesures conservatoires / urgences'), urgent)
                 + tile('plan', travaux.length, 'travaux à programmer', travaux)
@@ -596,7 +596,7 @@
                 + tile('na', notSeen.length, vtbCountLabel(notSeen.length, 'local sans saisie', 'locaux sans saisie'), notSeen, txt)
                 + '</div>'
                 + (warns.length ? '<div class="bilan-todo"><b>Points à vérifier avant clôture</b><ul>' + warns.map(txt).join('') + '</ul><small>Ces points sont des aides au contrôle et ne bloquent pas la clôture.</small></div>' : '<div class="bilan-todo ok"><b>Visite prête à être clôturée.</b><small>Aucun point de contrôle manquant détecté.</small></div>')
-                + '<small>' + vtbCountLabel((plansData || []).length, 'plan', 'plans') + ', ' + vtbCountLabel(nbMark, 'marqueur', 'marqueurs') + ', ' + vtbCountLabel(nbFg, 'fiche globale', 'fiches globales') + '.'</small></div>';
+                + '<small>' + vtbCountLabel((plansData || []).length, 'plan', 'plans') + ', ' + vtbCountLabel(nbMark, 'marqueur', 'marqueurs') + ', ' + vtbCountLabel(nbFg, 'fiche globale', 'fiches globales') + '.</small></div>';
         }
         // --- BOÎTE À OUTILS (visite guidée) : lampe, jumelles, niveau, boussole, repère rapide ---
         const vtbTools = (() => {
@@ -4613,7 +4613,7 @@
             });
         }
         table(['Validation', '', ''], [
-            [{ content: 'Visiteur(s)', styles: { fontStyle: 'bold', textColor: [60, 60, 60] } }, { content: T(data.inspecteur), colSpan: 2 }],
+            [{ content: vtbAgentsLabel(data.inspecteur).replace('Agent visiteur', 'Visiteur').replace('Agents visiteurs', 'Visiteurs'), styles: { fontStyle: 'bold', textColor: [60, 60, 60] } }, { content: T(data.inspecteur), colSpan: 2 }],
             [{ content: 'Signature / Initiales', styles: { fontStyle: 'bold', textColor: [60, 60, 60] } }, { content: T(data.signature), colSpan: 2 }]
         ], { 0: { cellWidth: 140 } });
 
