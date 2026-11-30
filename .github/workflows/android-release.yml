@@ -72,6 +72,10 @@ jobs:
       - name: Sync web app
         run: npx cap sync android
 
+      - name: Set Android app version
+        run: |
+          sed -i '/defaultConfig {/a\\        versionCode ${{ github.run_number }}\\n        versionName "1.1.0"' android/app/build.gradle
+
       - name: Prepare signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
