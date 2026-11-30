@@ -2582,13 +2582,16 @@
             const c = String(a && a.color || '').toUpperCase();
             return (c === '#2B47D0' || c === '#3553CF') ? 'blue' : c;
         }
-        function nextMarkerNum(plan, color) {
-            const group = markerGroup({ color });
-            return (plan.annotations || []).filter(a => a.type === 'marker' && markerGroup(a) === group).length + 1;
-        }
         function renumberMarkerGroups(plan) {
             const counts = new Map();
             (plan.annotations || []).forEach(a => { if (a.type !== 'marker') return; const g = markerGroup(a); const n = (counts.get(g) || 0) + 1; counts.set(g, n); a.num = n; });
+        }
+        function nextMarkerNum(plan, color) {
+            // Normalise all existing markers before computing the next number,
+            // so stale/duplicate numbers never propagate after edits or imports.
+            renumberMarkerGroups(plan);
+            const group = markerGroup({ color });
+            return (plan.annotations || []).filter(a => a.type === 'marker' && markerGroup(a) === group).length + 1;
         }
         function addRoomMarkerAt(x, y) {
             const plan = plansData[currentPlanIndex];
