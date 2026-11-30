@@ -624,6 +624,7 @@
                 const plan = plansData.find(q => q.id === trk.planId); if (!plan) return;
                 const num = nextMarkerNum(plan, '#3553CF');
                 plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: '#2B47D0', x: trk.x, y: trk.y, num, link: '' });
+                renumberMarkerGroups(plan);
                 logAction('marqueur_plan', null, plan.name + ' — repère rapide ' + num);
                 saveDataDebounced(true); trkRedrawSoon(); try { renderAnnotationList(); } catch (e) { /* liste absente */ }
                 showToast('Repère n°' + num + ' posé sur le plan.', 'success'); close();
@@ -2608,6 +2609,7 @@
                 color: '#3553CF', x, y, num, link: 'Local : ' + node.label,
                 nodeId: node.id, roomLabel: node.label
             });
+            renumberMarkerGroups(plan);
             logAction('marqueur_local_plan', node.id, plan.name + ' — ' + node.label);
             pendingRoomMarkerId = null;
             setPlanTool('pan');
@@ -2622,6 +2624,7 @@
             if (!plan) return;
             const num = nextMarkerNum(plan, planColor);
             plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: planColor, x, y, num, link: '' });
+            renumberMarkerGroups(plan);
             logAction('marqueur_plan', null, plan.name + ' — marqueur ' + num);
             saveDataDebounced(true);
             redrawPlan();
@@ -2881,6 +2884,7 @@
             const obs = collectAllObservations().find(o => o.nodeId === nodeId && o.critName === critName);
             const num = nextMarkerNum(plan, obs && obs.gravity === 'red' ? '#FB394A' : '#F5A623');
             plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: obs && obs.gravity === 'red' ? '#FB394A' : '#F5A623', x: trk.x, y: trk.y, num, link: obs ? obs.label + ' : ' + obs.value : '', nodeId, critName });
+            renumberMarkerGroups(plan);
             logAction('marqueur_plan', null, plan.name + ' — marqueur ' + num + ' (auto)');
             saveDataDebounced(true); trkRedrawSoon(); try { renderAnnotationList(); } catch (e) { /* liste absente */ }
             return true;
