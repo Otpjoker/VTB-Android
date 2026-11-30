@@ -2599,7 +2599,7 @@
                 showToast("Le local sélectionné n'existe plus. Recommencez.", 'error');
                 return;
             }
-            const num = nextMarkerNum(plan, planColor);
+            const num = nextMarkerNum(plan, '#3553CF');
             plan.annotations.push({
                 id: 'a' + Date.now(), type: 'marker', markerKind: 'room',
                 color: '#3553CF', x, y, num, link: 'Local : ' + node.label,
@@ -2617,7 +2617,7 @@
         function addMarkerAt(x, y) {
             const plan = plansData[currentPlanIndex];
             if (!plan) return;
-            const num = nextMarkerNum(plan, '#2B47D0');
+            const num = nextMarkerNum(plan, planColor);
             plan.annotations.push({ id: 'a' + Date.now(), type: 'marker', color: planColor, x, y, num, link: '' });
             logAction('marqueur_plan', null, plan.name + ' — marqueur ' + num);
             saveDataDebounced(true);
@@ -3815,6 +3815,7 @@
                     renderTree();
 
                     plansData = data.plans || [];
+                    plansData.forEach(renumberMarkerGroups);
                     // Recharge les images de plans depuis le photoStore (le canvas a besoin d'un data URL)
                     for (const p of plansData) {
                         if (p.imageId) p.image = await getPhotoDataURL(p.imageId);
