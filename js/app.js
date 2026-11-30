@@ -1,9 +1,13 @@
         const VTB_VERSION = '1.1.1';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
-            const names = String(value || '').split(/\\s*(?:,|;|\\bet\\b)\\s*/i).filter(Boolean);
+            const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
             return names.length > 1 ? 'Agents visiteurs' : 'Agent visiteur';
         };
+        document.addEventListener('input', event => {
+            if (event.target.name === 'agents') { const label = document.getElementById('agentsLabel'); if (label) label.textContent = vtbAgentsLabel(event.target.value); }
+            if (event.target.name === 'inspecteur_final') { const label = document.getElementById('inspecteurLabel'); if (label) { const count = String(event.target.value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean).length; label.textContent = count > 1 ? 'Inspecteurs' : 'Inspecteur'; } }
+        });
         // Le référentiel est fourni avec l'appli (data/referentiel.json, mis en cache par le service worker)
         // et recopié dans IndexedDB (object store "referentielStore") : voir applyEmbeddedReferentiel().
         // Usage 100% hors ligne dès la première ouverture réussie avec du réseau.
@@ -1403,7 +1407,7 @@
         }
         function nodeGlobalBannerHTML(id) {
             const gs = nodeGlobals(id); if (!gs.length) return '';
-            return '<div class="nm-fg"><b>&#128257; Concerné par ' + gs.length + ' fiche(s) globale(s)</b>'
+            return '<div class="nm-fg"><b>&#128257; Concerné par ' + vtbCountLabel(gs.length, 'fiche globale', 'fiches globales') + '</b>'
                 + gs.map(g => '<div class="nm-fg-row"><span>' + gfEsc(fgRef(g)) + ' · ' + gfEsc(g.critere) + ' : <b>' + gfEsc(g.valeur) + '</b> <span class="gf-badge gf-badge-' + gfAttr(g.crit) + '">' + gfEsc(critLabel(g.crit)) + '</span></span>'
                     + '<button type="button" class="gv-link" onclick="nodeEditGlobal(\'' + g.id + '\')">Voir / modifier</button></div>').join('')
                 + '<small>Ces constats s’appliquent à ce local sans ressaisie : ils figurent dans la structure, la synthèse et les exports.</small></div>';
@@ -1590,7 +1594,7 @@
             host.querySelector('.gl-nodechip').innerHTML = glState.node ? '<button type="button" class="gl-chip on" onclick="glSet(\'node\', \'\')">📍 ' + gfEsc(nodePathLabel(glState.node) || 'Local') + ' ✕</button>' : '';
             const list = glFiltered();
             host.querySelector('.gl-res').innerHTML = !globalFiches.length ? '<p class="gf-empty">Aucune fiche globale pour le moment.</p>'
-                : list.length ? '<p class="gf-sub">' + list.length + ' / ' + globalFiches.length + ' fiche(s)</p>' + list.map(glCardHTML).join('')
+                : list.length ? '<p class="gf-sub">' + list.length + ' / ' + vtbCountLabel(globalFiches.length, 'fiche', 'fiches') + '</p>' + list.map(glCardHTML).join('')
                 : '<p class="gf-empty">Aucune fiche ne correspond à la recherche.</p>';
         }
         function glSet(k, v) { glState[k] = v; glRefresh(); }
@@ -1831,7 +1835,7 @@
             const fg = treeFocusFiche ? globalFiches.find(g => g.id === treeFocusFiche) : null;
             _hlSet = fg ? new Set(fg.nodes || []) : null; _hlAnc = new Set();
             if (_hlSet) (function mark(n) { let has = _hlSet.has(n.id); (n.children || []).forEach(c => { if (mark(c)) has = true; }); if (has) _hlAnc.add(n.id); return has; })(structureTree);
-            const banner = fg ? '<div class="fg-focus">&#128205; ' + gfEsc(fgRef(fg)) + ' — ' + gfEsc(fg.objet) + ' : ' + (fg.nodes || []).length + ' élément(s) surligné(s) <button type="button" class="gv-link" onclick="treeFocusFiche=\'\';renderTree()">Effacer</button></div>' : '';
+            const banner = fg ? '<div class="fg-focus">&#128205; ' + gfEsc(fgRef(fg)) + ' — ' + gfEsc(fg.objet) + ' : ' + vtbCountLabel((fg.nodes || []).length, 'élément surligné', 'éléments surlignés') + ' <button type="button" class="gv-link" onclick="treeFocusFiche=\\'\\';renderTree()">Effacer</button></div>' : '';
             container.innerHTML = banner + renderNode(structureTree, 0);
             if (glScroll) { glScroll = false; const f = container.querySelector('.tree-hl'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center' }); }
         }
