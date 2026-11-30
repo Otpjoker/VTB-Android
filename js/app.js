@@ -545,22 +545,53 @@
         }
         function renderBilanAuto() {
             const box = document.getElementById('bilanAuto'); if (!box) return;
-            const st = bilanStats(), all = liveIssues(), sorted = topPriorities(all, all.length), pct = st.total ? Math.round(100 * st.vus / st.total) : 0;
-            const e = escapeHtml, noDelai = all.filter(i => !i.delai).length;
-            const nonVisites = [];
-            (function walk(n) { const f = ((nodeData[n.id] || {}).fields) || {}; if (n.id !== 'root' && !n.children?.length && !f.visite_ras && !nodeGravity(n) && !f.visite_inaccessible) nonVisites.push(n.label); if (f.visite_inaccessible) nonVisites.push(n.label + ' — ' + (f.visite_inaccessible_motif || 'Motif non précisé')); (n.children || []).forEach(walk); })(structureTree || defaultTree());
-            const levelCounts = {}, delaiCounts = {}, critCounts = {};
-            all.forEach(i => { const level = i.gravity === 'red' ? 'Critique' : 'À surveiller'; levelCounts[level]=(levelCounts[level]||0)+1; const d=i.delai?delaiLabel(i.delai):'À préciser'; delaiCounts[d]=(delaiCounts[d]||0)+1; const c=critLabel(i.crit); critCounts[c]=(critCounts[c]||0)+1; });
-            const globalSummary=(globalFiches||[]).map(g=>'<li><b>'+e(g.objet||g.critere||'Fiche globale')+'</b> — '+(g.nodes||[]).length+' local(aux)</li>').join('');
-            const planSummary=(plansData||[]).map(p=>{const anns=p.annotations||[];const photos=anns.reduce((n,a)=>{const cp=a.nodeId&&a.critName&&nodeData[a.nodeId]&&nodeData[a.nodeId].critPhotos?nodeData[a.nodeId].critPhotos[a.critName]:null;return n+(Array.isArray(cp)?cp.length:0);},0);return '<li><b>'+e(p.name)+'</b> — '+anns.filter(a=>a.type==='marker').length+' marqueur(s), '+photos+' photo(s) liée(s)</li>';}).join('');
-            const renderCountList=o=>Object.keys(o).map(k=>'<li>'+e(k)+' : '+o[k]+'</li>').join('')||'<li>Aucun</li>';
-            const priorities=sorted.slice(0,5).map(i=>'<li><span class="bilan-d">'+e(i.delai?delaiLabel(i.delai):'Délai à préciser')+'</span> <b>'+e(critLabel(i.crit))+'</b> — '+e(i.place)+' : '+e(i.critere)+(i.value?' ('+e(i.value)+')':'')+'</li>').join('');
-            const extra=sorted.slice(5).map(i=>'<li><span class="bilan-d">'+e(i.delai?delaiLabel(i.delai):'Délai à préciser')+'</span> <b>'+e(critLabel(i.crit))+'</b> — '+e(i.place)+' : '+e(i.critere)+(i.value?' ('+e(i.value)+')':'')+'</li>').join('');
-            box.innerHTML='<div class="bilan-card"><h3>Bilan automatique</h3><div class="bilan-chips"><span><b>'+pct+' %</b> du parcours ('+st.vus+'/'+st.total+')</span><span>✅ '+st.ras+' RAS</span><span>⚠️ '+st.an+' avec désordre</span><span>🚫 '+st.inacc+' inaccessible/non visité</span></div>'
-                +'<h4>Répartition des désordres — niveau</h4><ul>'+renderCountList(levelCounts)+'</ul><h4>Répartition — délai</h4><ul>'+renderCountList(delaiCounts)+'</ul><h4>Répartition — importance du critère</h4><ul>'+renderCountList(critCounts)+'</ul>'
-                +'<h4>Locaux non visités / motifs</h4><ul>'+ (nonVisites.map(x=>'<li>'+e(x)+'</li>').join('')||'<li>Aucun</li>')+'</ul>'
-                +'<h4>Plans et annotations</h4><ul>'+ (planSummary||'<li>Aucun plan</li>')+'</ul><h4>Fiches globales</h4><ul>'+ (globalSummary||'<li>Aucune fiche globale</li>')+'</ul>'
-                +(sorted.length?'<h4>Priorités d\'intervention ('+sorted.length+')</h4><ol class="bilan-prio">'+priorities+'</ol>'+(extra?'<div id="bilanMore" style="display:none"><ol class="bilan-prio" start="6">'+extra+'</ol></div><button type="button" class="btn" onclick="document.getElementById(\'bilanMore\').style.display=\'block\';this.remove()">Voir plus ('+(sorted.length-5)+')</button>':'')+(noDelai?'<small class="bilan-warn">'+noDelai+' désordre(s) sans délai.</small>':''):'<p>Aucun désordre relevé.</p>')+'</div>';
+            const e = escapeHtml, st = bilanStats(), all = liveIssues();
+            const pct = st.total ? Math.round(100 * st.vus / st.total) : 0;
+            const sorted = topPriorities(all, all.length);
+            const photosOf = i => {
+                const cp = i.nodeId && nodeData[i.nodeId] && nodeData[i.nodeId].critPhotos;
+                return cp && Array.isArray(cp[i.critName]) ? cp[i.critName].length : 0;
+            };
+            // Ne lister que les locaux terminaux sans saisie : les parents avec sous-locaux ne sont pas des oublis.
+            const notSeen = [], inacc = [];
+            ((structureTree && structureTree.children) || []).filter(n => ['etage', 'exterieur', 'cave'].includes(n.type)).forEach(L => (function walk(n, path) {
+                const f = ((nodeData[n.id] || {}).fields) || {}, name = path.concat(n.label).join(' > ');
+                if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
+                else if (!(n.children || []).length && !nodeGravity(n) && !f.visite_ras && !nodeHasData(n.id)) notSeen.push(name);
+                (n.children || []).forEach(c => walk(c, path.concat(n.label)));
+            })(L, []));
+            const urgent = sorted.filter(i => i.delai === 'conservatoire' || i.delai === 'immediat');
+            const travaux = sorted.filter(i => i.delai && !['conservatoire', 'immediat'].includes(i.delai));
+            const red = sorted.filter(i => i.gravity === 'red'), orange = sorted.filter(i => i.gravity !== 'red');
+            const li = i => '<li><span class="bilan-d">' + e(i.delai ? delaiLabel(i.delai) : 'Délai à préciser') + '</span> <b>' + e(i.place) + '</b> : ' + e(i.critere) + (i.value ? ' (' + e(i.value) + ')' : '') + '</li>';
+            const tile = (cls, n, label, items, render) => '<details class="bilan-tile ' + cls + (n ? '' : ' empty') + '"' + (n ? '' : ' aria-disabled="true"') + '><summary><b>' + n + '</b> ' + label + '</summary>'
+                + (n ? '<ul class="bilan-list">' + items.map(render || li).join('') + '</ul>' : '') + '</details>';
+            const txt = x => '<li>' + e(x) + '</li>';
+            // Aide à la clôture : signalement non bloquant, les champs facultatifs ne bloquent pas la visite.
+            const warns = [];
+            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => !photosOf(i));
+            if (noDelai.length) warns.push(noDelai.length + ' désordre(s) sans délai d’intervention');
+            if (noCrit.length) warns.push(noCrit.length + ' désordre(s) sans importance précisée');
+            if (noPhoto.length) warns.push(noPhoto.length + ' désordre(s) non satisfaisant(s) sans photo');
+            if (notSeen.length) warns.push(notSeen.length + ' local(aux) prévu(s) sans aucune saisie');
+            const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
+            const nbFg = (globalFiches || []).length;
+            const verdict = !all.length ? 'Aucun désordre relevé pour le moment.'
+                : red.length + ' non satisfaisant(s), ' + orange.length + ' à surveiller. ' + (urgent.length ? urgent.length + ' action(s) urgente(s) à traiter en premier.' : 'Aucune mesure conservatoire ou urgence signalée.');
+            box.innerHTML = '<div class="bilan-card"><h3>Synthèse de visite</h3>'
+                + '<div class="bilan-head"><span class="bilan-pct">' + pct + ' %</span><span>du parcours réalisé (' + st.vus + ' / ' + st.total + ' éléments)</span></div>'
+                + '<p class="bilan-verdict">' + e(verdict) + '</p>'
+                + '<div class="bilan-tiles">'
+                + tile('ok', st.ras, 'RAS', [], null)
+                + tile('crit', red.length, 'non satisfaisant' + (red.length > 1 ? 's' : ''), red)
+                + tile('warn', orange.length, 'à surveiller', orange)
+                + tile('crit', urgent.length, 'mesure(s) conservatoire(s) / urgence', urgent)
+                + tile('plan', travaux.length, 'travaux à programmer', travaux)
+                + tile('na', inacc.length, 'zone(s) non observable(s) / inaccessible(s)', inacc, txt)
+                + tile('na', notSeen.length, 'local(aux) sans saisie', notSeen, txt)
+                + '</div>'
+                + (warns.length ? '<div class="bilan-todo"><b>Points à vérifier avant clôture</b><ul>' + warns.map(txt).join('') + '</ul><small>Ces points sont des aides au contrôle et ne bloquent pas la clôture.</small></div>' : '<div class="bilan-todo ok"><b>Visite prête à être clôturée.</b><small>Aucun point de contrôle manquant détecté.</small></div>')
+                + '<small>' + (plansData || []).length + ' plan(s), ' + nbMark + ' marqueur(s), ' + nbFg + ' fiche(s) globale(s).</small></div>';
         }
         // --- BOÎTE À OUTILS (visite guidée) : lampe, jumelles, niveau, boussole, repère rapide ---
         const vtbTools = (() => {
