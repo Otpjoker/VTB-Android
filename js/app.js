@@ -1835,7 +1835,7 @@
             const fg = treeFocusFiche ? globalFiches.find(g => g.id === treeFocusFiche) : null;
             _hlSet = fg ? new Set(fg.nodes || []) : null; _hlAnc = new Set();
             if (_hlSet) (function mark(n) { let has = _hlSet.has(n.id); (n.children || []).forEach(c => { if (mark(c)) has = true; }); if (has) _hlAnc.add(n.id); return has; })(structureTree);
-            const banner = fg ? '<div class="fg-focus">&#128205; ' + gfEsc(fgRef(fg)) + ' — ' + gfEsc(fg.objet) + ' : ' + vtbCountLabel((fg.nodes || []).length, 'élément surligné', 'éléments surlignés') + ' <button type="button" class="gv-link" onclick="treeFocusFiche=&quot;&quot;;renderTree()">Effacer</button></div>' : '';
+            const banner = fg ? '<div class="fg-focus">&#128205; ' + gfEsc(fgRef(fg)) + ' — ' + gfEsc(fg.objet) + ' : ' + vtbCountLabel((fg.nodes || []).length, 'élément surligné', 'éléments surlignés') + ' <button type="button" class="gv-link" onclick="treeFocusFiche=null;renderTree()">Effacer</button></div>' : '';
             container.innerHTML = banner + renderNode(structureTree, 0);
             if (glScroll) { glScroll = false; const f = container.querySelector('.tree-hl'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center' }); }
         }
