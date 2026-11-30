@@ -586,7 +586,7 @@
             const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
             const nbFg = (globalFiches || []).length;
             const verdict = !all.length ? 'Aucun désordre relevé pour le moment.'
-                : red.length + ' ' + vtbCountLabel(red.length, 'non satisfaisant', 'non satisfaisants') + ', ' + orange.length + ' ' + vtbCountLabel(orange.length, 'à surveiller', 'à surveiller') + '. ' + (urgent.length ? urgent.length + ' ' + vtbCountLabel(urgent.length, 'action urgente', 'actions urgentes') + ' à traiter en premier.' : 'Aucune mesure conservatoire ou urgence signalée.');
+                : vtbCountLabel(red.length, 'non satisfaisant', 'non satisfaisants') + ', ' + vtbCountLabel(orange.length, 'à surveiller', 'à surveiller') + '. ' + (urgent.length ? vtbCountLabel(urgent.length, 'action urgente', 'actions urgentes') + ' à traiter en premier.' : 'Aucune mesure conservatoire ou urgence signalée.');
             box.innerHTML = '<div class="bilan-card"><h3>Synthèse de visite</h3>'
                 + '<div class="bilan-head"><span class="bilan-pct">' + pct + ' %</span><span>du parcours réalisé (' + st.vus + ' / ' + st.total + ' éléments)</span></div>'
                 + '<p class="bilan-verdict">' + e(verdict) + '</p>'
