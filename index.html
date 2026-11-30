@@ -22,7 +22,7 @@
 <body>
     <div id="toast" class="toast">Données sauvegardées !</div>
     <div class="container">
-        <h1>Visite VTB</h1>
+        <h1>Visite VTB v1.1.0</h1>
 
         <!-- Dashboard (Étape 0) -->
         <div class="step-content active" id="step-0">
@@ -159,6 +159,10 @@
                         Importer des plans
                         <input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none;" onchange="importPlan(event)">
                     </label>
+                    <label class="btn btn-camera" style="flex:1; min-width:180px; cursor:pointer; margin:0;">
+                        📷 Photographier un plan
+                        <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="importPlan(event)">
+                    </label>
                     <button type="button" class="btn" style="background:var(--danger-color); color:var(--surface); flex:1; min-width:140px;" onclick="deleteCurrentPlan()">Supprimer</button>
                     <button type="button" class="btn" style="background:var(--secondary-color); color:var(--surface); flex:1; min-width:140px;" onclick="renameCurrentPlan()">Renommer</button>
                 </div>
@@ -225,7 +229,7 @@
             </div>
         </div>
 
-<div class="step-content" id="step-4"><h2>4. Bilan et Plan d'Actions</h2><div id="bilanAuto"></div><h3 class="bilan-sub">Actions complémentaires (facultatif)</h3><table class="checklist-table"><thead><tr><th>Actions requises</th><th>Détails</th><th>Suite à donner</th></tr></thead><tbody><tr><td data-label="Action requise"><strong>Mesures conservatoires et interventions d'urgence</strong></td><td data-label="Détails de l'action"><textarea name="action_det_92" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_92" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Court terme : surveillance, investigations complémentaires (année N)</strong></td><td data-label="Détails de l'action"><textarea name="action_det_93" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_93" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Moyen terme : travaux à programmer N+1 / N+2</strong></td><td data-label="Détails de l'action"><textarea name="action_det_94" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_94" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Long terme : travaux à programmer N+3 à N+5</strong></td><td data-label="Détails de l'action"><textarea name="action_det_96" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_96" rows="3"></textarea></td></tr><tr><td data-label="Action requise"><strong>Long terme : travaux à envisager N+6 à N+10</strong></td><td data-label="Détails de l'action"><textarea name="action_det_98" rows="3"></textarea></td><td data-label="Suite à donner"><textarea name="action_suite_98" rows="3"></textarea></td></tr></tbody></table><h2>Validation de l'inspection</h2><div class="info-grid"><div class="form-group"><label>Inspecteur(s)</label><input type="text" name="inspecteur_final"></div><div class="form-group"><label>Signature / Initiales</label><input type="text" name="signature"></div></div>
+<div class="step-content" id="step-4"><h2>4. Bilan et Plan d'Actions</h2><div id="bilanAuto"></div><h2>Validation de l'inspection</h2><div class="info-grid"><div class="form-group"><label>Inspecteur(s)</label><input type="text" name="inspecteur_final"></div><div class="form-group"><label>Signature / Initiales</label><input type="text" name="signature"></div></div>
 
             <div class="section-extras" style="margin-top:25px;">
                 <h2 style="margin-top:0;">Exports</h2>
