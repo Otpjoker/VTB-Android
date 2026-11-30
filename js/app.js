@@ -1,4 +1,9 @@
         const VTB_VERSION = '1.1.1';
+        const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
+        const vtbAgentsLabel = value => {
+            const names = String(value || '').split(/\\s*(?:,|;|\\bet\\b)\\s*/i).filter(Boolean);
+            return names.length > 1 ? 'Agents visiteurs' : 'Agent visiteur';
+        };
         // Le référentiel est fourni avec l'appli (data/referentiel.json, mis en cache par le service worker)
         // et recopié dans IndexedDB (object store "referentielStore") : voir applyEmbeddedReferentiel().
         // Usage 100% hors ligne dès la première ouverture réussie avec du réseau.
@@ -203,7 +208,7 @@
                 });
                 referentiel = data;
                 updateReferentielStatus(now);
-                showToast("Référentiel mis à jour : " + data.length + " établissement(s).");
+                showToast("Référentiel mis à jour : " + vtbCountLabel(data.length, "établissement", "établissements") + ".");
             } catch (err) {
                 // Hors ligne / fichier non mis en cache / JSON invalide : on garde le référentiel actuel
                 console.warn("Référentiel intégré non appliqué :", err);
@@ -218,7 +223,7 @@
                 return;
             }
             const dateStr = syncedAt ? new Date(syncedAt).toLocaleString('fr-FR') : "date inconnue";
-            el.textContent = referentiel.length + " établissement(s) — mis à jour le " + dateStr;
+            el.textContent = vtbCountLabel(referentiel.length, "établissement", "établissements") + " — mis à jour le "  + dateStr;
         }
 
         // ----------------------------------------------------
@@ -430,7 +435,7 @@
             const prev = box.querySelector('details'), hot = (pct != null && pct >= 60) || sc.orphanIds.length > 0;
             box.innerHTML = '<details' + ((prev ? prev.open : hot) ? ' open' : '') + '><summary>Stockage : ' + vtbFmt(used) + (quota ? ' / ' + vtbFmt(quota) + ' (' + pct + ' %)' : '') + '</summary>'
                 + (quota ? '<div class="storage-bar"><i style="width:' + Math.min(100, pct) + '%"></i></div>' : '')
-                + '<small>' + sc.visits + ' visite(s) · photos et plans : ' + vtbFmt(sc.total) + '</small>'
+                + '<small>' + vtbCountLabel(sc.visits, 'visite', 'visites') + ' · photos et plans : ' + vtbFmt(sc.total) + '</small>'
                 + (pct != null && pct >= 80 ? '<small class="storage-alert">Presque plein : sauvegardez puis supprimez les anciennes visites.</small>' : '')
                 + '<div class="storage-actions">'
                 + (sc.orphanIds.length ? '<button type="button" class="btn btn-prev" onclick="vtbCleanOrphans()">🧹 Libérer ' + vtbFmt(sc.orphan) + ' (photos orphelines)</button>' : '')
@@ -527,7 +532,7 @@
         }
         function liveIssues() {
             const out = collectAllObservations().map(o => ({ nodeId: o.nodeId, critName: o.critName, gravity: o.gravity, crit: o.crit, delai: o.delai, section: 'Structure', place: o.label.split(' — ')[0], critere: o.label.split(' — ').slice(1).join(' — '), value: o.value }));
-            (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: ((g.nodes || []).length) + ' localisation(s)', critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
+            (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: vtbCountLabel((g.nodes || []).length, 'localisation', 'localisations'), critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
             return out;
         }
         function bilanStats() {
@@ -570,14 +575,14 @@
             // Aide à la clôture : signalement non bloquant, les champs facultatifs ne bloquent pas la visite.
             const warns = [];
             const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i));
-            if (noDelai.length) warns.push(noDelai.length + ' désordre(s) sans délai d’intervention');
-            if (noCrit.length) warns.push(noCrit.length + ' désordre(s) sans importance précisée');
-            if (noPhoto.length) warns.push(noPhoto.length + ' désordre(s) non satisfaisant(s) sans photo');
-            if (notSeen.length) warns.push(notSeen.length + ' local(aux) prévu(s) sans aucune saisie');
+            if (noDelai.length) warns.push(vtbCountLabel(noDelai.length, 'désordre', 'désordres') + ' sans délai d’intervention');
+            if (noCrit.length) warns.push(vtbCountLabel(noCrit.length, 'désordre', 'désordres') + ' sans importance précisée');
+            if (noPhoto.length) warns.push(noPhoto.length + ' ' + vtbCountLabel(noPhoto.length, 'désordre non satisfaisant', 'désordres non satisfaisants') + ' sans photo');
+            if (notSeen.length) warns.push(notSeen.length + ' ' + vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' sans aucune saisie');
             const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
             const nbFg = (globalFiches || []).length;
             const verdict = !all.length ? 'Aucun désordre relevé pour le moment.'
-                : red.length + ' non satisfaisant(s), ' + orange.length + ' à surveiller. ' + (urgent.length ? urgent.length + ' action(s) urgente(s) à traiter en premier.' : 'Aucune mesure conservatoire ou urgence signalée.');
+                : red.length + ' ' + vtbCountLabel(red.length, 'non satisfaisant', 'non satisfaisants') + ', ' + orange.length + ' ' + vtbCountLabel(orange.length, 'à surveiller', 'à surveiller') + '. ' + (urgent.length ? urgent.length + ' ' + vtbCountLabel(urgent.length, 'action urgente', 'actions urgentes') + ' à traiter en premier.' : 'Aucune mesure conservatoire ou urgence signalée.');
             box.innerHTML = '<div class="bilan-card"><h3>Synthèse de visite</h3>'
                 + '<div class="bilan-head"><span class="bilan-pct">' + pct + ' %</span><span>du parcours réalisé (' + st.vus + ' / ' + st.total + ' éléments)</span></div>'
                 + '<p class="bilan-verdict">' + e(verdict) + '</p>'
@@ -585,13 +590,13 @@
                 + tile('ok', st.ras, 'RAS', [], null)
                 + tile('crit', red.length, 'non satisfaisant' + (red.length > 1 ? 's' : ''), red)
                 + tile('warn', orange.length, 'à surveiller', orange)
-                + tile('crit', urgent.length, 'mesure(s) conservatoire(s) / urgence', urgent)
+                + tile('crit', urgent.length, vtbCountLabel(urgent.length, 'mesure conservatoire / urgence', 'mesures conservatoires / urgences'), urgent)
                 + tile('plan', travaux.length, 'travaux à programmer', travaux)
-                + tile('na', inacc.length, 'zone(s) non observable(s) / inaccessible(s)', inacc, txt)
-                + tile('na', notSeen.length, 'local(aux) sans saisie', notSeen, txt)
+                + tile('na', inacc.length, vtbCountLabel(inacc.length, 'zone non observable / inaccessible', 'zones non observables / inaccessibles'), inacc, txt)
+                + tile('na', notSeen.length, vtbCountLabel(notSeen.length, 'local sans saisie', 'locaux sans saisie'), notSeen, txt)
                 + '</div>'
                 + (warns.length ? '<div class="bilan-todo"><b>Points à vérifier avant clôture</b><ul>' + warns.map(txt).join('') + '</ul><small>Ces points sont des aides au contrôle et ne bloquent pas la clôture.</small></div>' : '<div class="bilan-todo ok"><b>Visite prête à être clôturée.</b><small>Aucun point de contrôle manquant détecté.</small></div>')
-                + '<small>' + (plansData || []).length + ' plan(s), ' + nbMark + ' marqueur(s), ' + nbFg + ' fiche(s) globale(s).</small></div>';
+                + '<small>' + vtbCountLabel((plansData || []).length, 'plan', 'plans') + ', ' + vtbCountLabel(nbMark, 'marqueur', 'marqueurs') + ', ' + vtbCountLabel(nbFg, 'fiche globale', 'fiches globales') + '.'</small></div>';
         }
         // --- BOÎTE À OUTILS (visite guidée) : lampe, jumelles, niveau, boussole, repère rapide ---
         const vtbTools = (() => {
@@ -1492,7 +1497,7 @@
             gfCount();
         }
         function gfAll(v) { document.querySelectorAll('#gfOverlay .gf-nodes input').forEach(el => { el.checked = v; }); gfDraft.nodes = v ? allNodesList().filter(n => critAppliesToNode(gfDraft.critName, n.id)).map(n => n.id) : []; gfCount(); }
-        function gfCount() { const e = document.getElementById('gfCount'); if (e) e.textContent = gfDraft.nodes.length + ' sélectionné(s)'; }
+        function gfCount() { const e = document.getElementById('gfCount'); if (e) e.textContent = vtbCountLabel(gfDraft.nodes.length, 'élément sélectionné', 'éléments sélectionnés'); }
         async function gfAddPhotos(input) {
             const files = Array.from(input.files); input.value = '';
             for (const f of files) { const r = await storePhotoFile(f); if (r) { gfDraft.photos.push(r.id); gfDraft.addedPhotos.push(r.id); } }
@@ -1529,8 +1534,8 @@
                 nodes: gfDraft.nodes.slice(), note: (gfDraft.note || '').trim(), photos: gfDraft.photos.slice(), ts: new Date().toISOString() };
             const i = globalFiches.findIndex(g => g.id === rec.id);
             if (i >= 0) globalFiches[i] = rec; else globalFiches.push(rec);
-            logAction(i >= 0 ? 'fiche_globale_modif' : 'fiche_globale', null, fgRef(rec) + ' · ' + rec.objet + ' — ' + rec.critere + ' : ' + rec.valeur + ' (' + critLabel(rec.crit) + ', ' + rec.nodes.length + ' élément(s))');
-            const cb = gfDraft.onSaved; gfClose(); saveData(); renderTree(); if (cb) cb(rec); else showToast(fgRef(rec) + ' enregistrée : ' + rec.nodes.length + ' élément(s) mis à jour dans la structure.', 'success');
+            logAction(i >= 0 ? 'fiche_globale_modif' : 'fiche_globale', null, fgRef(rec) + ' · ' + rec.objet + ' — ' + rec.critere + ' : ' + rec.valeur + ' (' + critLabel(rec.crit) + ', ' + vtbCountLabel(rec.nodes.length, 'élément', 'éléments') + ')');
+            const cb = gfDraft.onSaved; gfClose(); saveData(); renderTree(); if (cb) cb(rec); else showToast(fgRef(rec) + ' enregistrée : ' + vtbCountLabel(rec.nodes.length, 'élément mis à jour', 'éléments mis à jour') + ' dans la structure.', 'success');
         }
         function removeGlobalFiche(id, withPhotos) {
             const i = globalFiches.findIndex(g => g.id === id); if (i < 0) return;
@@ -1569,7 +1574,7 @@
             return '<div class="gf-card gl-card"><div><b>' + gfEsc(fgRef(g)) + '</b> · <b>' + gfEsc(g.objet) + '</b> — ' + gfEsc(g.critere) + ' : <span class="gl-' + (g.gravity === 'red' ? 'red' : 'orange') + '">' + gfEsc(g.valeur) + '</span> '
                 + '<span class="gf-badge gf-badge-' + gfAttr(g.crit) + '">' + gfEsc(critLabel(g.crit)) + '</span></div>'
                 + (g.note ? '<div class="gf-sub">' + gfEsc(g.note) + '</div>' : '')
-                + '<details><summary>' + paths.length + ' élément(s) concerné(s)' + ((g.photos || []).length ? ' · 📷 ' + g.photos.length : '') + '</summary><ul class="gl-paths">' + paths.map(p => '<li>' + gfEsc(p) + '</li>').join('') + '</ul></details>'
+                + '<details><summary>' + vtbCountLabel(paths.length, 'élément concerné', 'éléments concernés') + ((g.photos || []).length ? ' · 📷 ' + g.photos.length : '') + '</summary><ul class="gl-paths">' + paths.map(p => '<li>' + gfEsc(p) + '</li>').join('') + '</ul></details>'
                 + '<div class="gl-act"><button type="button" class="gv-link" onclick="openGlobalFiche(\'' + g.id + '\')">✏️ Modifier</button>'
                 + '<button type="button" class="gv-link" onclick="glShowInTree(\'' + g.id + '\')">📍 Voir dans la structure</button>'
                 + '<button type="button" class="gv-link" onclick="deleteGlobalFiche(\'' + g.id + '\')">🗑 Supprimer</button></div></div>';
@@ -4132,7 +4137,7 @@
             if (r.gravity === 'red' || r.gravity === 'orange') data.issues.push({ gravity: r.gravity, section, place, critere: r.critere, value: r.value + (r.lien ? ' - Lien : ' + r.lien : ''), crit: r.crit || '', delai: r.delai || '' });
         });
         data.tree.forEach(n => pushIssues('Structure du bâtiment', n.path, n.rows));
-        (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') { const ps = (g.nodes || []).map(nodePathLabel).filter(Boolean); data.issues.push({ gravity: g.gravity, section: 'Fiche globale ' + fgRef(g), place: ps.length + ' élément(s) : ' + ps.slice(0, 3).join(' ; ') + (ps.length > 3 ? ' …' : ''), critere: (g.objet ? g.objet + ' — ' : '') + g.critere, value: g.valeur, crit: g.crit || '' }); } });
+        (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') { const ps = (g.nodes || []).map(nodePathLabel).filter(Boolean); data.issues.push({ gravity: g.gravity, section: 'Fiche globale ' + fgRef(g), place: vtbCountLabel(ps.length, 'élément', 'éléments') + ' : ' + ps.slice(0, 3).join(' ; ') + (ps.length > 3 ? ' …' : ''), critere: (g.objet ? g.objet + ' — ' : '') + g.critere, value: g.valeur, crit: g.crit || '' }); } });
         // Ordonnancement : criticité choisie par le visiteur (critique > important > moyen > peu important > non précisée), puis rouge avant orange.
         data.issues.sort((a, b) => (critRank(a.crit) - critRank(b.crit)) || (delaiRank(a.delai) - delaiRank(b.delai)) || (a.gravity === b.gravity ? 0 : a.gravity === 'red' ? -1 : 1));
         data.journal = (journal || []).slice();
@@ -4264,7 +4269,7 @@
             const nbOrange = data.issues.filter(i => i.gravity === 'orange').length;
             const nbInaccessible = data.tree.filter(n => n.inaccessible).length;
             [['Établissement', g.etablissement], ['Code équipement', g.code], ['Adresse complète', g.adresse],
-             ['Élément bâti visité', g.elementBati], ['Date de la visite', g.date], ['Agent(s) visiteur(s)', g.agents],
+             ['Élément bâti visité', g.elementBati], ['Date de la visite', g.date], [vtbAgentsLabel(g.agents), g.agents],
              ['Direction gestionnaire', g.direction],
              ['Éléments non satisfaisants', nbRed], ['Éléments à surveiller', nbOrange], ['Éléments non observables', data.nbNonObservable],
              ['Locaux inaccessibles / non visités', nbInaccessible],
@@ -4356,7 +4361,7 @@
                 const band = ni % 2 === 1;
                 n.rows.filter(r => r.value !== '' || r.photos.length).forEach(r => entries.push({ cells: [n.path, n.type, r.cat, r.critere, r.value + (r.lien ? ' - Lien : ' + r.lien : '')], gravity: r.gravity, photos: r.photos, band, galleryTitle: `${n.path} — ${r.critere}` }));
                 if (n.obs) entries.push({ cells: [n.path, n.type, 'Observation', 'Observation générale', n.obs], band, bold: false });
-                if (n.photos.length) entries.push({ cells: [n.path, n.type, 'Photos', 'Photos générales', n.photos.length + ' photo(s)'], photos: n.photos, band, galleryTitle: `${n.path} — Photos générales` });
+                if (n.photos.length) entries.push({ cells: [n.path, n.type, 'Photos', 'Photos générales', vtbCountLabel(n.photos.length, 'photo', 'photos')], photos: n.photos, band, galleryTitle: `${n.path} — Photos générales` });
                 (n.globals || []).forEach(gf => entries.push({ cells: [n.path, n.type, 'Fiche globale ' + gf.ref, gf.objet + ' — ' + gf.critere, gf.valeur], gravity: gf.gravity, band }));
                 // Un local "inaccessible" n'a souvent aucune ligne (aucun critère rempli) : sans cette
                 // entrée dédiée, il serait absent du rapport — indiscernable d'un local jamais visité.
@@ -4371,7 +4376,7 @@
             const ws = addSheet('4. Bilan');
             titleBar(ws, 'Bilan et plan d\'actions', 3);
             ws.addRow([]);
-            [['Visiteur(s)', data.inspecteur], ['Signature / Initiales', data.signature]].forEach(([k, v]) => {
+            [[vtbAgentsLabel(data.inspecteur).replace('Agent', 'Visiteur'), data.inspecteur], ['Signature / Initiales', data.signature]].forEach(([k, v]) => {
                 const r = ws.addRow([k, v]); styleCells(r, false); r.getCell(1).font = { bold: true };
             });
         }
@@ -4530,7 +4535,7 @@
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(30, 30, 30);
         [`Établissement : ${g.etablissement || 'Non renseigné'} (Code : ${g.code || '-'})`,
          `Adresse : ${g.adresse || '-'}`,
-         `Date de visite : ${g.date || '-'} | Agent(s) : ${g.agents || ''}`
+         `Date de visite : ${g.date || '-'} | ${vtbAgentsLabel(g.agents)} : ${g.agents || ''}`
         ].forEach(l => { doc.text(T(l), ML, y); y += 16; });
         doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.6); doc.line(ML, y - 4, PW - MR, y - 4);
         y += 6;
@@ -4546,7 +4551,7 @@
             ['', 'Adresse complète', T(g.adresse)],
             ['', 'Élément bâti visité', T(g.elementBati)],
             ['Visite', 'Date de la visite', T(g.date)],
-            ['', 'Agent(s) visiteur(s)', T(g.agents)],
+            ['', vtbAgentsLabel(g.agents), T(g.agents)],
             ['', 'Direction gestionnaire', T(g.direction)],
             ...(data.prep ? [['', 'Préconisations pour la visite', T(data.prep)]] : []),
             ['Bilan chiffré', 'Éléments non satisfaisants', String(nbRed)],
@@ -4569,7 +4574,7 @@
                     { content: T(critLabel(g.crit)), styles: { fontStyle: 'bold' } },
                     T(g.objet + ' — ' + g.critere),
                     { content: T(g.valeur), styles: { fontStyle: 'bold', textColor: GCOL[g.gravity] || [60, 60, 60] } },
-                    T((g.nodes || []).length + ' élément(s) : ' + (g.paths || []).join(' ; ') + (g.note ? ' — Remarque : ' + g.note : ''))]),
+                    T(vtbCountLabel((g.nodes || []).length, 'élément', 'éléments') + ' : ' + (g.paths || []).join(' ; ') + (g.note ? ' — Remarque : ' + g.note : ''))]),
                 { 0: { cellWidth: 42 }, 1: { cellWidth: 55 }, 3: { cellWidth: 75 } });
             gs.forEach(g => { if (g.photos && g.photos.length) { h3(g.ref + ' — photos'); photoGrid(g.photos.map(p => ({ src: p, caption: g.ref + ' ' + g.critere }))); } });
         }
@@ -5041,7 +5046,7 @@ const gv = (function () {
             S.last = null; hideSnack();
             openGlobalFiche({ onSaved: rec => {
                 S.last = { type: 'global', id: S.loc, gfId: rec.id };
-                refresh(); snack('🔁 Fiche globale enregistrée (' + rec.nodes.length + ' élément(s))'); render();
+                refresh(); snack('🔁 Fiche globale enregistrée (' + vtbCountLabel(rec.nodes.length, 'élément', 'éléments') + ')'); render();
             } });
         },
         toGlobal() {
