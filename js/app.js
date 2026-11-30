@@ -526,7 +526,7 @@
             return list.slice().sort((a, b) => (delaiRank(a.delai) - delaiRank(b.delai)) || (critRank(a.crit) - critRank(b.crit)) || (_gRank(a.gravity) - _gRank(b.gravity))).slice(0, n);
         }
         function liveIssues() {
-            const out = collectAllObservations().map(o => ({ gravity: o.gravity, crit: o.crit, delai: o.delai, section: 'Structure', place: o.label.split(' — ')[0], critere: o.label.split(' — ').slice(1).join(' — '), value: o.value }));
+            const out = collectAllObservations().map(o => ({ nodeId: o.nodeId, critName: o.critName, gravity: o.gravity, crit: o.crit, delai: o.delai, section: 'Structure', place: o.label.split(' — ')[0], critere: o.label.split(' — ').slice(1).join(' — '), value: o.value }));
             (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: ((g.nodes || []).length) + ' localisation(s)', critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
             return out;
         }
@@ -569,7 +569,7 @@
             const txt = x => '<li>' + e(x) + '</li>';
             // Aide à la clôture : signalement non bloquant, les champs facultatifs ne bloquent pas la visite.
             const warns = [];
-            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => !photosOf(i));
+            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i));
             if (noDelai.length) warns.push(noDelai.length + ' désordre(s) sans délai d’intervention');
             if (noCrit.length) warns.push(noCrit.length + ' désordre(s) sans importance précisée');
             if (noPhoto.length) warns.push(noPhoto.length + ' désordre(s) non satisfaisant(s) sans photo');
