@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.0';
+        const VTB_VERSION = '1.1.1';
         // Le référentiel est fourni avec l'appli (data/referentiel.json, mis en cache par le service worker)
         // et recopié dans IndexedDB (object store "referentielStore") : voir applyEmbeddedReferentiel().
         // Usage 100% hors ligne dès la première ouverture réussie avec du réseau.
