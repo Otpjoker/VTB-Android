@@ -74,7 +74,14 @@ jobs:
 
       - name: Set Android app version
         run: |
-          sed -i '/defaultConfig {/a\\        versionCode ${{ github.run_number }}\\n        versionName "1.1.0"' android/app/build.gradle
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s = s.replace("defaultConfig {", "defaultConfig {\\n        versionCode " + os.environ["GITHUB_RUN_NUMBER"] + "\\n        versionName \\"1.1.0\\", 1)
+          p.write_text(s)
+          PY
 
       - name: Prepare signing key
         env:
