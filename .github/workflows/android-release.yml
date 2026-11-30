@@ -79,7 +79,7 @@ jobs:
           import os
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s = s.replace("defaultConfig {", "defaultConfig {\\n        versionCode " + os.environ["GITHUB_RUN_NUMBER"] + "\\n        versionName \\"1.1.0\\", 1)
+          s = s.replace("defaultConfig {", "defaultConfig {\n        versionCode " + os.environ["GITHUB_RUN_NUMBER"] + "\n        versionName \"1.1.0\"", 1)
           p.write_text(s)
           PY
 
