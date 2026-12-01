@@ -126,15 +126,20 @@
 
         // Liste déroulante des éléments bâtis : on ne restaure que des <option> reconstruites par le DOM
         // (l'ancien code réinjectait du HTML brut stocké en base ou importé = faille XSS).
-        function restoreEBOptions(html) {
+        function restoreEBOptions(html, selectedValues = []) {
             const list = document.getElementById('f_element_bati_list');
+            if (!list) return;
             const doc = new DOMParser().parseFromString('<div>' + String(html || '') + '</div>', 'text/html');
             const frag = document.createDocumentFragment();
-            doc.querySelectorAll('input[type="checkbox"]').forEach(o => {
+            const oldOptions = Array.from(doc.querySelectorAll('option')).filter(o => o.value && o.value.trim());
+            const oldChecks = Array.from(doc.querySelectorAll('input[type="checkbox"]'));
+            const entries = oldChecks.length ? oldChecks.map(o => ({value:o.value, checked:o.hasAttribute('checked'), dataId:o.dataset.id})) : oldOptions.map(o => ({value:o.value, checked:o.selected || o.hasAttribute('selected'), dataId:o.dataset.id}));
+            const selected = Array.isArray(selectedValues) ? selectedValues : (selectedValues == null || selectedValues === '' ? [] : [selectedValues]);
+            entries.forEach(o => {
                 const wrapper = document.createElement('label'); wrapper.className = 'eb-checkbox-item';
                 const n = document.createElement('input'); n.type = 'checkbox'; n.name = 'element_bati_lib'; n.value = o.value;
-                if (o.hasAttribute('checked')) n.checked = true;
-                if (o.dataset.id) n.dataset.id = o.dataset.id;
+                n.checked = o.checked || selected.includes(o.value);
+                if (o.dataId) n.dataset.id = o.dataId;
                 n.addEventListener('change', updateEBId);
                 const span = document.createElement('span'); span.textContent = o.value;
                 wrapper.append(n, span); frag.appendChild(wrapper);
@@ -270,10 +275,11 @@
             return Array.from(document.querySelectorAll('#f_element_bati_list input[type="checkbox"]:checked'))
                 .map(cb => ({ label: cb.value, dataId: cb.dataset.id || '' }));
         }
-        function updateEBId() {
+        function updateEBId(save = true) {
             const selected = selectedEBs();
-            document.getElementById('f_element_bati_id').value = JSON.stringify(selected.map(o => o.dataId));
-            saveData();
+            const hidden = document.getElementById('f_element_bati_id');
+            if (hidden) hidden.value = JSON.stringify(selected.map(o => o.dataId));
+            if (save) saveData();
         }
 
         function drawAutocomplete(results, isGPS = false) {
@@ -3859,13 +3865,14 @@
             const req = store.get(id);
 
             req.onsuccess = async function(e) {
+                try {
                 const data = e.target.result;
                 if(data) {
                     const form = document.getElementById("inspectionForm");
                     form.reset();
 
                     if(data.fields['f_element_bati_innerHTML']) {
-                        restoreEBOptions(data.fields['f_element_bati_innerHTML']);
+                        restoreEBOptions(data.fields['f_element_bati_innerHTML'], data.fields.element_bati_lib);
                     }
 
                     for(let key in data.fields) {
@@ -3888,7 +3895,7 @@
                             }
                         }
                     }
-                    if (document.getElementById('f_element_bati_list')) updateEBId();
+                    if (document.getElementById('f_element_bati_list')) updateEBId(false);
                     structureTree = data.tree || defaultTree();
                     migrateLegacyTree(structureTree, data.fields || {});
                     nodeData = data.nodeData || {};
@@ -3910,6 +3917,10 @@
                     currentStep = 1;
                     showStep(1);
                     checkFilledSections();
+                }
+                } catch (err) {
+                    console.error(err);
+                    showToast('Ouverture impossible : ' + (err && err.message ? err.message : err), 'error');
                 }
             };
         }
