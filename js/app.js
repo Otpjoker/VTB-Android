@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.10';
+        const VTB_VERSION = '1.1.11';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
