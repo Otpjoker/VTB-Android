@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.13';
+        const VTB_VERSION = '1.1.14';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -3857,6 +3857,7 @@
         }
 
         function openInspection(id) {
+            try {
             currentInspectionId = id;
             currentInspectionPersisted = true;
             clearPhotoCache();
@@ -3931,6 +3932,7 @@
                 }
             };
             tx.onerror = function() { console.error('openInspection: transaction IndexedDB', tx.error); showToast('Erreur IndexedDB : ' + (tx.error?.message || 'transaction'), 'error'); };
+            } catch (err) { console.error('openInspection: erreur synchrone', err); showToast('Ouverture impossible : ' + (err && err.message ? err.message : err), 'error'); }
         }
 
         async function deleteInspection(id) {
