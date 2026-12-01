@@ -121,7 +121,7 @@
                 </div>
                 <div class="form-group">
                     <label>Élément bâti visité</label>
-                    <select id="f_element_bati" name="element_bati_lib" onchange="updateEBId()">
+                    <select id="f_element_bati" name="element_bati_lib" multiple size="5" onchange="updateEBId()" aria-label="Éléments bâtis visités (sélection multiple)">
                         <option value="">-- Sélectionnez d'abord un établissement --</option>
                     </select>
                     <input type="hidden" id="f_element_bati_id" name="element_bati_id">
