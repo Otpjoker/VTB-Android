@@ -34,8 +34,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(VERSION);
     await cache.addAll(PRECACHE);
-    // Pas de skipWaiting() volontairement : la nouvelle version s'active à la prochaine
-    // ouverture de l'app, jamais en pleine saisie.
+    await self.skipWaiting();
   })());
 });
 
@@ -46,6 +45,7 @@ self.addEventListener('activate', (event) => {
     await Promise.all(
       keys.filter((k) => k.startsWith('vtb-') && k !== VERSION).map((k) => caches.delete(k))
     );
+    await self.clients.claim();
   })());
 });
 
