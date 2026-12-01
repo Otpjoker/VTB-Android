@@ -4857,12 +4857,21 @@ const gv = (function () {
     const globalBtn = () => '<button type="button" class="gv-btn gv-global" onclick="gv.global()">🔁 Nouvelle fiche globale (désordre qui se répète)' + (globalFiches.length ? ' <small>(' + globalFiches.length + ' déjà créée' + (globalFiches.length > 1 ? 's' : '') + ')</small>' : '') + '</button>' + (globalFiches.length ? '<button type="button" class="gv-link" onclick="openGlobalList()">🔎 Retrouver / modifier les fiches globales</button>' : '');
     const editLink = '<button type="button" class="gv-link" onclick="gv.editStructure()">✏️ Ajouter / modifier des locaux (structure du bâtiment)</button>';
 
+    function gvLevelLabel(level) {
+        let owner = null;
+        (function walk(n) {
+            if (owner || !n) return;
+            if ((n.children || []).some(c => c.id === level.id)) { if (n.type === 'eb') owner = n.label; return; }
+            (n.children || []).forEach(walk);
+        })(structureTree || defaultTree());
+        return owner ? owner + ' — ' + level.label : level.label;
+    }
     function vNiveau() {
         let h = '<h2 class="gv-h">Où êtes-vous ?</h2>';
         const prep = prepSummary(); if (prep) h += '<div class="gv-prep">🧰 <b>À prévoir :</b> ' + esc(prep) + '</div>';
         levels().forEach(n => {
             const l = items(n), k = l.filter(done).length;
-            h += `<button type="button" class="gv-btn gv-dark" onclick="gv.pickNiv('${n.id}')">${TYPE_ICONS[n.type]} ${esc(n.label)} <small>(${k}/${l.length} vus)</small></button>`;
+            h += `<button type="button" class="gv-btn gv-dark" onclick="gv.pickNiv('${n.id}')">${TYPE_ICONS[n.type]} ${esc(gvLevelLabel(n))} <small>(${k}/${l.length} vus)</small></button>`;
         });
         h += globalBtn();
         return h + editLink;
