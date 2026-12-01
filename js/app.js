@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.12';
+        const VTB_VERSION = '1.1.13';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -545,7 +545,7 @@
             (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: vtbCountLabel((g.nodes || []).length, 'localisation', 'localisations'), critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
             return out;
         }
-    const LEVELS = ['etage', 'exterieur', 'cave'];
+    const LEVELS = ['etage', 'exterieur', 'cave', 'ae'];
     function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
         function bilanStats() {
             const lv = collectSurveyNodes();
