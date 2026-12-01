@@ -3864,9 +3864,16 @@
             const store = tx.objectStore("formData");
             const req = store.get(id);
 
+            req.onerror = function(e) {
+                const err = req.error || (e && e.target && e.target.error) || new Error('Lecture IndexedDB échouée');
+                console.error('openInspection: lecture IndexedDB', err);
+                showToast('Lecture de la visite impossible : ' + err.message, 'error');
+            };
             req.onsuccess = async function(e) {
                 try {
                 const data = e.target.result;
+                if (!data) { showToast('Visite introuvable dans la base de données.', 'error'); return; }
+                console.info('openInspection: données récupérées', {id, fieldKeys:Object.keys(data.fields||{}), hasTree:!!data.tree, plans:(data.plans||[]).length});
                 if(data) {
                     const form = document.getElementById("inspectionForm");
                     form.reset();
@@ -3923,6 +3930,7 @@
                     showToast('Ouverture impossible : ' + (err && err.message ? err.message : err), 'error');
                 }
             };
+            tx.onerror = function() { console.error('openInspection: transaction IndexedDB', tx.error); showToast('Erreur IndexedDB : ' + (tx.error?.message || 'transaction'), 'error'); };
         }
 
         async function deleteInspection(id) {
