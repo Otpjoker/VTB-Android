@@ -1898,7 +1898,7 @@
                 options = []; if (!have.has('RDC')) options.push(['etage', 'RDC', 'RDC']);
                 options.push(['etage', 'N+' + nextUp, 'N+' + nextUp], ['etage', 'N+X…', '?+'], ['cave', 'N-' + nextDown, 'N-' + nextDown], ['cave', 'N-X…', '?-']);
                 ['Façades','Toitures','Clos-couvert'].forEach(x=>options.push(['exterieur',x,x]));
-            } else if (node.type === 'ae') { ['Sols','Accès','Limites','Végétaux','Équipements','Avoisinants'].forEach(x=>options.push(['exterieur',x,x])); }
+            } else if (node.type === 'ae') { options = []; ['Sols','Accès','Limites','Végétaux','Équipements','Avoisinants'].forEach(x=>options.push(['exterieur',x,x])); }
             else { options = [['zone', 'Local'], ['zone', 'Circulation horizontale'], ['escalier', 'Circulation verticale'], ['zone', 'Autre élément']]; }
             const menu = document.createElement('div');
             menu.className = 'tree-add-menu';
