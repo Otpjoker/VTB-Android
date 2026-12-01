@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.9';
+        const VTB_VERSION = '1.1.10';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -4737,11 +4737,14 @@
 // Un local "RAS" est marqué fields.visite_ras='oui'. Les photos vont dans nodeData[id].photos
 // (les mêmes que « Photos » de la fiche du local).
 // ============================================================
+        // Migration des anciennes arborescences de visite
+    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; let labels=Array.isArray(fields.element_bati_lib)?fields.element_bati_lib:[fields.element_bati_lib]; let ids=[]; try{ids=JSON.parse(fields.element_bati_id||'[]');}catch(e){ids=fields.element_bati_id?[fields.element_bati_id]:[];} if(!Array.isArray(ids))ids=[ids]; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:labels.filter(Boolean).join(', ')||'Élément bâti',dataId:ids.join(','),collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
+
 const gv = (function () {
     const $ = id => document.getElementById(id);
     const esc = s => escapeHtml(String(s == null ? '' : s));
     const attr = s => esc(s).replace(/"/g, '&quot;');
-    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; let labels=Array.isArray(fields.element_bati_lib)?fields.element_bati_lib:[fields.element_bati_lib]; let ids=[]; try{ids=JSON.parse(fields.element_bati_id||'[]');}catch(e){ids=fields.element_bati_id?[fields.element_bati_id]:[];} if(!Array.isArray(ids))ids=[ids]; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:labels.filter(Boolean).join(', ')||'Élément bâti',dataId:ids.join(','),collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
+
     const S = { screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
     let snT = null;
 
