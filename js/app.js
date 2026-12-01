@@ -4747,7 +4747,7 @@ const gv = (function () {
     const esc = s => escapeHtml(String(s == null ? '' : s));
     const attr = s => esc(s).replace(/"/g, '&quot;');
 
-    const S = { screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
+    const S = { planVisible: false, screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
     let snT = null;
 
     const pkey = () => 'vtb_gv_' + currentInspectionId;
@@ -4840,7 +4840,7 @@ const gv = (function () {
         b.innerHTML = { niveau: vNiveau, local: vLocal, anom: vAnom, suite: vSuite }[S.screen]();
         b.scrollTop = reset ? 0 : t;
         bar();
-        const foot = $('gvFoot'); if (foot) foot.style.display = S.screen === 'anom' ? 'flex' : 'none';
+        const foot = $('gvFoot'); if (foot) foot.style.display = (S.screen === 'anom' || (S.screen === 'local' && S.planVisible)) ? 'flex' : 'none';
         if (S.screen === 'anom') { thumbs(); requestAnimationFrame(() => { try { planResetView(); } catch (e) {} }); }
     }
     function go(s) { hideSnack(); S.screen = s; render(true); }
@@ -4871,7 +4871,7 @@ const gv = (function () {
         h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Local inaccessible / non visité</button>`;
         h += `<div class="gv-split">` + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>` + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷` + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label></div>`;
         h += globalBtn();
-        h += '<button type="button" id="gvShowPlanBtn" class="gv-link" onclick="gv.showPlan()">🗺️ Afficher le plan</button>'; h += '<p style="color:var(--text-muted);text-align:center">Touchez le local ci-dessus pour l\'évaluer.</p>';
+        h += '<button type="button" id="gvShowPlanBtn" class="gv-link" onclick="gv.showPlan()">${S.planVisible ? "🗺️ Masquer le plan" : "🗺️ Afficher le plan"}</button>'; h += '<p style="color:var(--text-muted);text-align:center">Touchez le local ci-dessus pour l\'évaluer.</p>';
         h += '<button type="button" class="gv-link" onclick="gv.crumb(\'niv\')">🏬 Changer de niveau</button>' + editLink;
         return h;
     }
@@ -4975,7 +4975,7 @@ const gv = (function () {
             if (!edit) { saveDataDebounced(true); if (typeof setPlanTool === 'function') setPlanTool('pan'); }
             setTimeout(renderPlansUI, 50);
         },
-        showPlan() { const foot = $('gvFoot'), btn = $('gvShowPlanBtn'); if (!foot) return; const visible = foot.style.display !== 'none' && foot.style.display !== ''; foot.style.display = visible ? 'none' : 'flex'; if (btn) btn.textContent = visible ? '🗺️ Afficher le plan' : '🗺️ Masquer le plan'; if (!visible) { try { planResetView(); } catch (e) {} } },
+        showPlan() { S.planVisible = !S.planVisible; render(); if (S.planVisible) { try { planResetView(); } catch (e) {} } },
         openAt(nodeId) {
             const node = findNode(nodeId); if (!node) return;
             const lv = levels().find(l => l.id === node.id || (function has(n) { return (n.children || []).some(c => c.id === node.id || has(c)); })(l));
