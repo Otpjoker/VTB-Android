@@ -271,8 +271,8 @@
 
         function updateEBId() {
             const select = document.getElementById('f_element_bati');
-            const selectedOpt = select.options[select.selectedIndex];
-            document.getElementById('f_element_bati_id').value = selectedOpt ? (selectedOpt.dataset.id || '') : '';
+            const selected = Array.from(select.selectedOptions).filter(o => o.value);
+            document.getElementById('f_element_bati_id').value = JSON.stringify(selected.map(o => o.dataset.id || ''));
             saveData();
         }
 
@@ -784,7 +784,12 @@
         function manualSave() { saveData(); showToast(); }
 
         function syncSelectedEBFromGeneral(fields) {
-            if(!structureTree || structureTree.type!=='batiment')return; const label=String(fields.f_element_bati||'').trim(), dataId=String(fields.f_element_bati_id||'').trim(); if(!label)return; const ch=structureTree.children||(structureTree.children=[]); if(ch.some(n=>n.type==='eb'&&((dataId&&n.dataId===dataId)||(!dataId&&n.label===label))))return; ch.push({id:newNodeId(),type:'eb',label,dataId,collapsed:false,children:[]});
+            if(!structureTree || structureTree.type!=='batiment')return;
+            const labels = Array.isArray(fields.f_element_bati) ? fields.f_element_bati : (fields.f_element_bati ? [fields.f_element_bati] : []);
+            let ids=[]; try { ids=JSON.parse(fields.f_element_bati_id||'[]'); } catch(e) { ids=fields.f_element_bati_id ? [fields.f_element_bati_id] : []; }
+            if(!Array.isArray(ids)) ids=[ids];
+            const ch=structureTree.children||(structureTree.children=[]);
+            labels.forEach((raw,i)=>{const label=String(raw||'').trim(), dataId=String(ids[i]||'').trim(); if(!label)return; if(ch.some(n=>n.type==='eb'&&((dataId&&n.dataId===dataId)||(!dataId&&n.label===label))))return; ch.push({id:newNodeId(),type:'eb',label,dataId,collapsed:false,children:[]});});
         }
         function saveData() {
             if(!db || !currentInspectionId) return; // Ne rien sauver si on est sur le dashboard
@@ -793,8 +798,10 @@
             const dataObj = {};
             for(let [k,v] of formData.entries()) {
                 if(v instanceof File) continue;
+                if(k === 'element_bati_lib') { (dataObj.f_element_bati || (dataObj.f_element_bati=[])).push(v); continue; }
                 dataObj[k] = v;
             }
+            dataObj.f_element_bati = dataObj.f_element_bati || [];
             dataObj['f_element_bati_innerHTML'] = document.getElementById('f_element_bati').innerHTML; // relu uniquement via restoreEBOptions()
 
             // Une nouvelle inspection n'est créée en base qu'à la première vraie saisie
@@ -4692,7 +4699,7 @@ const gv = (function () {
     const attr = s => esc(s).replace(/"/g, '&quot;');
     const LEVELS = ['etage', 'exterieur', 'cave'];
     function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
-    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:fields.f_element_bati||'Élément bâti',dataId:fields.f_element_bati_id||'',collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
+    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; let labels=Array.isArray(fields.f_element_bati)?fields.f_element_bati:[fields.f_element_bati]; let ids=[]; try{ids=JSON.parse(fields.f_element_bati_id||'[]');}catch(e){ids=fields.f_element_bati_id?[fields.f_element_bati_id]:[];} if(!Array.isArray(ids))ids=[ids]; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:labels.filter(Boolean).join(', ')||'Élément bâti',dataId:ids.join(','),collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
     const S = { screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
     let snT = null;
 
