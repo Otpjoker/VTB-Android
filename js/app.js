@@ -2008,6 +2008,7 @@
             const node = findNode(nodeId);
             if (!node) return;
             if (node.type === 'batiment') { goToStep(1); return; }
+            if (node.type === 'eb' || node.type === 'ae') { node.collapsed = !node.collapsed; saveData(); renderTree(); return; }
             currentModalNodeId = nodeId;
             logAction('ouverture_fiche', nodeId); saveDataDebounced(false);
             const tpl = templateForType(node.type);
@@ -4691,7 +4692,7 @@ const gv = (function () {
     const attr = s => esc(s).replace(/"/g, '&quot;');
     const LEVELS = ['etage', 'exterieur', 'cave'];
     function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
-    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:fields.f_element_bati||'Élément bâti',collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
+    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:fields.f_element_bati||'Élément bâti',dataId:fields.f_element_bati_id||'',collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
     const S = { screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
     let snT = null;
 
