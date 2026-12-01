@@ -3854,7 +3854,12 @@
                         const elements = form.elements[key];
                         if(elements) {
                             if (elements.tagName === "SELECT") {
-                                elements.value = data.fields[key];
+                                if (elements.multiple) {
+                                    const vals = Array.isArray(data.fields[key]) ? data.fields[key] : (data.fields[key] == null || data.fields[key] === '' ? [] : [data.fields[key]]);
+                                    Array.from(elements.options).forEach(o => { o.selected = vals.includes(o.value); });
+                                } else {
+                                    elements.value = Array.isArray(data.fields[key]) ? data.fields[key][0] || '' : data.fields[key];
+                                }
                             } else if(elements.type === "radio" || elements.length > 0) {
                                 Array.from(elements).forEach(el => { if(el.value === data.fields[key]) el.checked = true; });
                             } else if(elements.type === "checkbox") {
@@ -3864,6 +3869,7 @@
                             }
                         }
                     }
+                    if (document.getElementById('f_element_bati') && document.getElementById('f_element_bati').multiple) updateEBId();
                     structureTree = data.tree || defaultTree();
                     migrateLegacyTree(structureTree, data.fields || {});
                     nodeData = data.nodeData || {};
