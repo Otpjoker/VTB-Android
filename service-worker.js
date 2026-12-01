@@ -6,7 +6,7 @@
  * Si tu AJOUTES un fichier à l'appli (nouveau .js, .css, image...), ajoute-le aussi dans PRECACHE.
  * Si tu SUPPRIMES un fichier, retire-le aussi de PRECACHE (sinon l'installation échoue).
  */
-const VERSION = 'vtb-1.1.11';
+const VERSION = 'vtb-1.1.12';
 
 // Fichiers vitaux : si UN seul manque, l'installation échoue et l'ancienne version reste active.
 const PRECACHE = [
@@ -52,7 +52,10 @@ self.addEventListener('activate', (event) => {
 // Cache d'abord (démarrage instantané, 100 % hors ligne), réseau en secours.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  // Ne jamais servir le Service Worker depuis son propre cache : sinon les mises à jour sont bloquées.
+  if (url.pathname.endsWith('/service-worker.js')) return;
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
 
   event.respondWith((async () => {
     // ignoreSearch : "index.html?x=1" retrouve quand même la page en cache
