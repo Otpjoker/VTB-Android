@@ -1113,7 +1113,7 @@
         }
 
         function defaultTree() {
-            return { id: 'root', type: 'batiment', label: 'Bâtiment', collapsed: false, children: [] };
+            return { id: 'root', type: 'batiment', label: 'Élément', collapsed: false, children: [] };
         }
 
         const TYPE_ICONS = { batiment: '🏢', eb: '🏛️', ae: '🌿', etage: '🏬', exterieur: '🌳', cave: '⬇️', zone: '🚪', escalier: '🪜' };
