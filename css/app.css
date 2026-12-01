@@ -637,3 +637,10 @@ textarea.gv-in{min-height:80px;padding:12px}
 .bilan-todo.ok { background:#F1FBF0; border-color:var(--success-color); }
 .bilan-todo ul { margin:6px 0; padding-left:18px; }
 .bilan-todo small { display:block; margin-top:6px; color:var(--text-muted); }
+
+/* Préconisations : présentation alignée sur les tuiles de synthèse du bilan */
+.prep-card { background:var(--surface); border:1px solid var(--border); border-left:5px solid var(--success-color); border-radius:12px; padding:10px 12px; margin:0 0 20px; }
+.prep-card h3 { margin:0; }
+.prep-toggle { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; border:0; background:transparent; color:var(--primary-color); padding:4px 2px; font-size:.95rem; font-weight:600; text-align:left; cursor:pointer; }
+.prep-toggle span { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:8px; background:var(--bg-color); color:var(--secondary-color); font-size:1rem; }
+#prepContent { padding-top:10px; }
