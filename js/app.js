@@ -4832,6 +4832,7 @@ const gv = (function () {
         if (lv) h += `<span class="gv-sep">›</span><span class="gv-c" onclick="gv.crumb('niv')">${esc(lv.label)}</span>`;
         if (lv && n && n.id !== lv.id) h += `<span class="gv-sep">›</span><span><b>${esc(nm(lv, n))}</b></span>`;
         $('gvCrumb').innerHTML = h;
+        const nivBtn = $('gvNiv'); if (nivBtn) nivBtn.style.display = S.niv ? '' : 'none';
         const s = stats(); $('gvStat').textContent = `${s.seen} vus · ${s.an} ⚠️`;
     }
     function render(reset) {
@@ -4839,7 +4840,8 @@ const gv = (function () {
         b.innerHTML = { niveau: vNiveau, local: vLocal, anom: vAnom, suite: vSuite }[S.screen]();
         b.scrollTop = reset ? 0 : t;
         bar();
-        if (S.screen === 'anom') thumbs();
+        const foot = $('gvFoot'); if (foot) foot.style.display = S.screen === 'anom' ? 'flex' : 'none';
+        if (S.screen === 'anom') { thumbs(); requestAnimationFrame(() => { try { planResetView(); } catch (e) {} }); }
     }
     function go(s) { hideSnack(); S.screen = s; render(true); }
     const globalBtn = () => '<button type="button" class="gv-btn gv-global" onclick="gv.global()">🔁 Nouvelle fiche globale (désordre qui se répète)' + (globalFiches.length ? ' <small>(' + globalFiches.length + ' déjà créée' + (globalFiches.length > 1 ? 's' : '') + ')</small>' : '') + '</button>' + (globalFiches.length ? '<button type="button" class="gv-link" onclick="openGlobalList()">🔎 Retrouver / modifier les fiches globales</button>' : '');
@@ -4977,6 +4979,7 @@ const gv = (function () {
             if (!edit) { saveDataDebounced(true); if (typeof setPlanTool === 'function') setPlanTool('pan'); }
             setTimeout(renderPlansUI, 50);
         },
+        showPlan() { const foot = $('gvFoot'); if (foot) { foot.style.display = 'flex'; try { planResetView(); } catch (e) {} } },
         openAt(nodeId) {
             const node = findNode(nodeId); if (!node) return;
             const lv = levels().find(l => l.id === node.id || (function has(n) { return (n.children || []).some(c => c.id === node.id || has(c)); })(l));
