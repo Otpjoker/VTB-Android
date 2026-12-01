@@ -127,18 +127,19 @@
         // Liste déroulante des éléments bâtis : on ne restaure que des <option> reconstruites par le DOM
         // (l'ancien code réinjectait du HTML brut stocké en base ou importé = faille XSS).
         function restoreEBOptions(html) {
-            const sel = document.getElementById('f_element_bati');
-            const doc = new DOMParser().parseFromString('<select>' + String(html || '') + '</select>', 'text/html'); // document inerte : rien ne s'exécute
+            const list = document.getElementById('f_element_bati_list');
+            const doc = new DOMParser().parseFromString('<div>' + String(html || '') + '</div>', 'text/html');
             const frag = document.createDocumentFragment();
-            doc.querySelectorAll('option').forEach(o => {
-                const n = document.createElement('option');
-                n.value = o.getAttribute('value') || '';
-                n.textContent = o.textContent;
-                if (o.hasAttribute('selected')) n.selected = true;
-                Array.from(o.attributes).forEach(a => { if (/^data-[\w-]+$/.test(a.name)) n.setAttribute(a.name, a.value); });
-                frag.appendChild(n);
+            doc.querySelectorAll('input[type="checkbox"]').forEach(o => {
+                const wrapper = document.createElement('label'); wrapper.className = 'eb-checkbox-item';
+                const n = document.createElement('input'); n.type = 'checkbox'; n.name = 'element_bati_lib'; n.value = o.value;
+                if (o.hasAttribute('checked')) n.checked = true;
+                if (o.dataset.id) n.dataset.id = o.dataset.id;
+                n.addEventListener('change', updateEBId);
+                const span = document.createElement('span'); span.textContent = o.value;
+                wrapper.append(n, span); frag.appendChild(wrapper);
             });
-            sel.replaceChildren(frag);
+            list.replaceChildren(frag);
         }
 
         // ====================================================
@@ -248,31 +249,30 @@
             document.getElementById('f_etablissement').value = item.designation || '';
             document.getElementById('f_code').value = item.code || '';
             document.getElementById('f_adresse').value = item.adresse || '';
-
-            const selectEB = document.getElementById('f_element_bati');
-            selectEB.innerHTML = '<option value="">-- Sélectionnez un élément bâti --</option>';
+            const list = document.getElementById('f_element_bati_list');
+            list.replaceChildren();
             document.getElementById('f_element_bati_id').value = '';
-
             if(item.lib && item.ids) {
-                const libs = item.lib.split(';');
-                const ids = item.ids.split(';');
+                const libs = item.lib.split(';'), ids = item.ids.split(';');
                 libs.forEach((libText, index) => {
-                    const opt = document.createElement('option');
-                    opt.value = libText;
-                    opt.dataset.id = ids[index] || '';
-                    opt.textContent = libText;
-                    selectEB.appendChild(opt);
+                    const wrapper = document.createElement('label'); wrapper.className = 'eb-checkbox-item';
+                    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.name = 'element_bati_lib'; cb.value = libText; cb.dataset.id = ids[index] || '';
+                    cb.addEventListener('change', updateEBId);
+                    const span = document.createElement('span'); span.textContent = libText;
+                    wrapper.append(cb, span); list.appendChild(wrapper);
                 });
             }
             document.getElementById('autocompleteList').style.display = 'none';
             document.getElementById('searchInput').value = '';
             saveData();
         }
-
+        function selectedEBs() {
+            return Array.from(document.querySelectorAll('#f_element_bati_list input[type="checkbox"]:checked'))
+                .map(cb => ({ label: cb.value, dataId: cb.dataset.id || '' }));
+        }
         function updateEBId() {
-            const select = document.getElementById('f_element_bati');
-            const selected = Array.from(select.selectedOptions).filter(o => o.value);
-            document.getElementById('f_element_bati_id').value = JSON.stringify(selected.map(o => o.dataset.id || ''));
+            const selected = selectedEBs();
+            document.getElementById('f_element_bati_id').value = JSON.stringify(selected.map(o => o.dataId));
             saveData();
         }
 
@@ -802,13 +802,12 @@
                 dataObj[k] = v;
             }
             dataObj.element_bati_lib = dataObj.element_bati_lib || [];
-            dataObj['f_element_bati_innerHTML'] = document.getElementById('f_element_bati').innerHTML; // relu uniquement via restoreEBOptions()
+            dataObj['f_element_bati_innerHTML'] = document.getElementById('f_element_bati_list').innerHTML; // reconstitué via restoreEBOptions()
 
             // Une nouvelle inspection n'est créée en base qu'à la première vraie saisie
             if (!currentInspectionPersisted && isBlankInspection(dataObj)) { checkFilledSections(); return; }
             currentInspectionPersisted = true;
 
-            syncSelectedEBFromGeneral(dataObj);
             // Les images de plans vivent dans photoStore : on ne garde que imageId dans l'objet sauvegardé
             // (un plan sans imageId = ancien format, on conserve son image inline).
             const plansToSave = plansData.map(p => {
@@ -1875,7 +1874,15 @@
             if (!node) return;
             const have = new Set((node.children || []).map(c => c.label));
             let options;
-            if (node.type === 'batiment') { options = [['eb', 'Élément bâti'], ['ae', 'Aire extérieure']]; }
+            if (node.type === 'batiment') {
+                options = [];
+                selectedEBs().forEach(eb => {
+                    const exists = (node.children || []).some(n => n.type === 'eb' && ((eb.dataId && n.dataId === eb.dataId) || (!eb.dataId && n.label === eb.label)));
+                    if (!exists) options.push(['eb', eb.label, eb.label, eb.dataId]);
+                });
+                options.push(['ae', 'Aire extérieure']);
+                options.push(['eb', 'Autre élément bâti', '?eb']);
+            }
             else if (node.type === 'eb') {
                 const nextUp = (() => { let k = 1; while (have.has('N+' + k)) k++; return k; })(), nextDown = (() => { let k = 1; while (have.has('N-' + k)) k++; return k; })();
                 options = []; if (!have.has('RDC')) options.push(['etage', 'RDC', 'RDC']);
@@ -1886,18 +1893,22 @@
             const menu = document.createElement('div');
             menu.className = 'tree-add-menu';
             menu.id = 'activeAddMenu';
-            options.forEach(([type, label, exact]) => {
+            options.forEach(([type, label, exact, dataId]) => {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.textContent = (TYPE_ICONS[type] || '📦') + ' ' + label;
                 b.onclick = async (e) => {
                     e.stopPropagation(); closeAddMenu();
-                    if (exact === '?+' || exact === '?-') { // niveau au numéro libre : N+X ou N-X
+                    if (exact === '?eb') {
+                        const name = await uiPrompt('Nom de l’élément bâti :', { placeholder: 'Nom de l’EB', maxLength: 120, okLabel: 'Ajouter' });
+                        if (!name || !name.trim()) return;
+                        addNode(parentId, type, label, name.trim(), '');
+                    } else if (exact === '?+' || exact === '?-') { // niveau au numéro libre : N+X ou N-X
                         const v = await uiPrompt('Numéro du niveau (ex. 5) :', { placeholder: 'Ex. : 5', maxLength: 3, okLabel: 'Ajouter' });
                         const k = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10);
                         if (!k) return;
                         addNode(parentId, type, label, (exact === '?+' ? 'N+' : 'N-') + k);
-                    } else addNode(parentId, type, label, exact || null);
+                    } else addNode(parentId, type, label, exact || null, dataId || '');
                 };
                 menu.appendChild(b);
             });
@@ -1907,9 +1918,10 @@
             menu.style.left = (rect.left + window.scrollX) + 'px';
         }
 
-        function addNode(parentId, type, baseLabel, exactLabel) {
+        function addNode(parentId, type, baseLabel, exactLabel, dataId = '') {
             const parent = findNode(parentId);
             if (!parent) return;
+            if (parent.type === 'batiment' && type === 'eb' && (parent.children || []).some(n => n.type === 'eb' && ((dataId && n.dataId === dataId) || (exactLabel && n.label === exactLabel)))) { showToast('Cet élément bâti existe déjà dans le Cheminement.', 'error'); return; }
             const id = 'n' + Date.now() + Math.floor(Math.random() * 1000);
             let label;
             if (exactLabel) {
@@ -1923,7 +1935,7 @@
                 label = baseLabel + ' ' + count;
             }
             parent.children = parent.children || [];
-            parent.children.push({ id, type, label: label, collapsed: false, children: [], dataId: (type === 'eb' || type === 'ae') ? (exactLabel || '') : undefined });
+            parent.children.push({ id, type, label: label, collapsed: false, children: [], dataId: (type === 'eb' || type === 'ae') ? (dataId || '') : undefined });
             logAction('ajout_element', id, TYPE_LABELS[type] || type);
             parent.collapsed = false;
             saveData();
@@ -3869,7 +3881,7 @@
                             }
                         }
                     }
-                    if (document.getElementById('f_element_bati') && document.getElementById('f_element_bati').multiple) updateEBId();
+                    if (document.getElementById('f_element_bati_list')) updateEBId();
                     structureTree = data.tree || defaultTree();
                     migrateLegacyTree(structureTree, data.fields || {});
                     nodeData = data.nodeData || {};
