@@ -214,12 +214,6 @@
             <p style="color:var(--text-muted); margin-bottom:15px;">Construisez l'arborescence du bâtiment (étages, extérieurs, sous-sols, locaux...). Cliquez sur un élément pour ouvrir sa fiche de visite.</p>
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;"><input type="checkbox" id="filterAnomalies" onchange="treeFilterAnomalies=this.checked;renderTree()"> Anomalies uniquement (&#128308; critique / &#128992; vigilance)</label>
             <div id="treeContainer" class="tree-container"></div>
-            <div class="gf-box-list">
-                <h3 style="color:var(--primary-color)">&#128257; Fiches globales</h3>
-                <p class="gf-help">Un même désordre qui se répète sur plusieurs locaux : saisi une seule fois, appliqué à tous les locaux cochés.</p>
-                <button type="button" class="btn btn-save" style="width:100%;margin-bottom:8px" onclick="openGlobalFiche()">&#65291; Nouvelle fiche globale</button>
-                <div id="globalList"></div>
-            </div>
             <div class="nav-buttons">
                 <button type="button" class="btn btn-prev" onclick="prevStep()">&#8592; Retour</button>
                 <button type="button" class="btn btn-save" onclick="manualSave()">Sauvegarder</button>
