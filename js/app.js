@@ -3825,7 +3825,10 @@
             clearPhotoCache();
             document.getElementById("inspectionForm").reset();
             document.getElementById('f_date').valueAsDate = new Date();
-            document.getElementById('f_element_bati').innerHTML = '<option value="">-- Sélectionnez d\'abord un établissement --</option>';
+            const ebList = document.getElementById('f_element_bati_list');
+            if (ebList) ebList.replaceChildren();
+            const ebIdField = document.getElementById('f_element_bati_id');
+            if (ebIdField) ebIdField.value = ''; 
 
             structureTree = defaultTree();
             nodeData = {};
