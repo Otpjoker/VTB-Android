@@ -802,7 +802,9 @@
                 dataObj[k] = v;
             }
             dataObj.element_bati_lib = dataObj.element_bati_lib || [];
-            dataObj['f_element_bati_innerHTML'] = document.getElementById('f_element_bati_list').innerHTML; // reconstitué via restoreEBOptions()
+            const ebListClone = document.getElementById('f_element_bati_list').cloneNode(true);
+            ebListClone.querySelectorAll('input[type="checkbox"]').forEach(cb => { if (cb.checked) cb.setAttribute('checked', ''); else cb.removeAttribute('checked'); });
+            dataObj['f_element_bati_innerHTML'] = ebListClone.innerHTML; // reconstitué via restoreEBOptions()
 
             // Une nouvelle inspection n'est créée en base qu'à la première vraie saisie
             if (!currentInspectionPersisted && isBlankInspection(dataObj)) { checkFilledSections(); return; }
