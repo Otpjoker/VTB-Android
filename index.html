@@ -74,8 +74,8 @@
             <div class="progress-container" id="progressContainer">
                 <div class="step-indicator" onclick="goToStep(1)" id="ind-1">1. Infos Générales</div>
                 <div class="step-indicator" onclick="goToStep(2)" id="ind-2">2. Plans</div>
-                <div class="step-indicator" onclick="goToStep(3)" id="ind-3">3. Structure du bâtiment</div>
-                <div class="step-indicator" onclick="goToStep(4)" id="ind-4">4. Bilan</div>
+                <div class="step-indicator" onclick="goToStep(3)" id="ind-3">3. Cheminement VTB</div>
+                <div class="step-indicator" onclick="goToStep(4)" id="ind-4">4. Restitution VTB</div>
             </div>
         </div>
 
@@ -212,7 +212,7 @@
         </div>
 
         <div class="step-content" id="step-3">
-            <h2>3. Structure du bâtiment</h2>
+            <h2>3. Cheminement VTB</h2>
             <p style="color:var(--text-muted); margin-bottom:15px;">Construisez l'arborescence du bâtiment (étages, extérieurs, sous-sols, locaux...). Cliquez sur un élément pour ouvrir sa fiche de visite.</p>
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;"><input type="checkbox" id="filterAnomalies" onchange="treeFilterAnomalies=this.checked;renderTree()"> Anomalies uniquement (&#128308; critique / &#128992; vigilance)</label>
             <div id="treeContainer" class="tree-container"></div>
@@ -229,7 +229,7 @@
             </div>
         </div>
 
-<div class="step-content" id="step-4"><h2>4. Bilan et Plan d'Actions</h2><div id="bilanAuto"></div><h2>Validation de la visite</h2><div class="info-grid"><div class="form-group"><label id="inspecteurLabel">Inspecteur</label><input type="text" name="inspecteur_final"></div><div class="form-group"><label>Signature / Initiales</label><input type="text" name="signature"></div></div>
+<div class="step-content" id="step-4"><h2>4. Restitution VTB</h2><div id="bilanAuto"></div><h2>Validation de la visite</h2><div class="info-grid"><div class="form-group"><label id="inspecteurLabel">Inspecteur</label><input type="text" name="inspecteur_final"></div><div class="form-group"><label>Signature / Initiales</label><input type="text" name="signature"></div></div>
 
             <div class="section-extras" style="margin-top:25px;">
                 <h2 style="margin-top:0;">Exports</h2>
