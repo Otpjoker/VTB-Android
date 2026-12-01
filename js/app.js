@@ -266,7 +266,6 @@
                     const span = document.createElement('span'); span.textContent = libText;
                     wrapper.append(cb, span); list.appendChild(wrapper);
                 });
-            }
             } else {
                 const empty = document.createElement('p');
                 empty.className = 'referentiel-empty';
