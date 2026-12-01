@@ -5160,3 +5160,19 @@ const gv = (function () {
 })();
     
 
+
+// Protection contre un retour navigateur qui ferait quitter la visite ou l'application.
+(function(){
+ if(window.__vtbBackGuard)return; window.__vtbBackGuard=true;
+ history.replaceState({vtb:'root'},''); history.pushState({vtb:'stay'},'');
+ window.addEventListener('popstate',function(){
+  const overlay=document.getElementById('gvOverlay');
+  if(overlay && overlay.classList.contains('open')){
+   history.pushState({vtb:'stay'},'');
+   if(typeof uiConfirm==='function') uiConfirm('Quitter la visite guidée ?', {okLabel:'Quitter'}).then(ok=>{if(ok && window.gv && typeof gv.quit==='function')gv.quit();});
+   return;
+  }
+  if(typeof currentStep!=='undefined' && currentStep>1){prevStep();}
+  history.pushState({vtb:'stay'},'');
+ });
+})();
