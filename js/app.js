@@ -539,6 +539,8 @@
             (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: vtbCountLabel((g.nodes || []).length, 'localisation', 'localisations'), critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
             return out;
         }
+    const LEVELS = ['etage', 'exterieur', 'cave'];
+    function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
         function bilanStats() {
             const lv = collectSurveyNodes();
             const r = { total: 0, vus: 0, ras: 0, an: 0, inacc: 0, nobs: 0 };
@@ -3996,7 +3998,7 @@
         function showStep(step) {
             if (step === 1) { try { updatePrepHint(); } catch (e) {} }
             document.body.classList.toggle('vtb-compact', step > 0);
-            if (step === 4) { try { renderBilanAuto(); } catch (e) { /* bilan facultatif */ } }
+            if (step === 4) { try { renderBilanAuto(); } catch (e) { console.error(e); const box = document.getElementById('bilanAuto'); if (box) box.innerHTML = '<p>Bilan indisponible.</p>'; } }
             const applyStep = () => {
                 document.querySelectorAll('.step-content').forEach(el => el.classList.remove('active'));
                 document.getElementById('step-'+step).classList.add('active');
@@ -4720,8 +4722,6 @@ const gv = (function () {
     const $ = id => document.getElementById(id);
     const esc = s => escapeHtml(String(s == null ? '' : s));
     const attr = s => esc(s).replace(/"/g, '&quot;');
-    const LEVELS = ['etage', 'exterieur', 'cave'];
-    function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
     function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; let labels=Array.isArray(fields.element_bati_lib)?fields.element_bati_lib:[fields.element_bati_lib]; let ids=[]; try{ids=JSON.parse(fields.element_bati_id||'[]');}catch(e){ids=fields.element_bati_id?[fields.element_bati_id]:[];} if(!Array.isArray(ids))ids=[ids]; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:labels.filter(Boolean).join(', ')||'Élément bâti',dataId:ids.join(','),collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
     const S = { screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
     let snT = null;
