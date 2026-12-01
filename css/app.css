@@ -219,11 +219,11 @@
 #gvCrumb .gv-sep{opacity:.6;flex-shrink:0}
 #gvStat{font-size:.8rem;opacity:.85;white-space:nowrap}
 #gvQuit{background:rgba(255,255,255,.15);color:var(--surface);border:0;border-radius:8px;min-height:44px;padding:0 14px;font-size:.9rem}
-#gvFoot{flex-shrink:0;background:var(--surface);border-top:2px solid var(--primary-color);display:flex;flex-direction:column;max-height:42vh}
+#gvFoot{flex-shrink:0;background:var(--surface);border-top:2px solid var(--primary-color);display:flex;flex-direction:column;max-height:30vh}
 #gvFootBar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px;color:var(--primary-color);flex-shrink:0}
 #gvPlansBtn{background:var(--primary-color);color:var(--surface);border:0;border-radius:8px;min-height:40px;padding:0 14px;font-size:.9rem;font-weight:700;white-space:nowrap}
 #gvFootHost{overflow-y:auto;padding:0 10px calc(8px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
-#gvFoot #planCanvas{height:28vh !important}
+#gvFoot #planCanvas{height:20vh !important}
 #gvFoot .section-extras{padding:4px 0}
 /* Aperçu (lecture seule) : seulement le choix du plan + le plan */
 #gvFoot:not(.edit) .section-extras > div > :not(#planSelect){display:none !important}
@@ -611,7 +611,7 @@ textarea.gv-in{min-height:80px;padding:12px}
         #gvFootGrip::before { content: ""; width: 64px; height: 6px; border-radius: 99px; background: #7B8A99; transition: background .2s, width .2s; }
         #gvFootGrip:hover::before, #gvFootGrip.drag::before, #gvFootGrip:focus-visible::before { background: var(--accent-color); width: 84px; }
         #gvFoot:not(.edit) { max-height: none; }
-        #gvFoot:not(.edit) #planCanvas { height: var(--gvPlanH, 28vh) !important; }
+        #gvFoot:not(.edit) #planCanvas { height: var(--gvPlanH, 20vh) !important; }
         #gvFoot.edit #gvFootGrip { display: none; }
             .pz-ui { position: absolute; right: 8px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 6px; }
         .pz-ui button { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid #7B8A99; background: rgba(255,255,255,.95); color: var(--primary-color); font-size: 1.25rem; font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,.18); }
