@@ -4868,11 +4868,6 @@ const gv = (function () {
         if (S.resume && S.resume !== S.loc && findNode(S.resume)) h += `<button type="button" class="gv-btn gv-dark" onclick="gv.pickLoc('${S.resume}')">↩ Reprendre : ${esc(nm(lv, findNode(S.resume)))}</button>`;
         const dis = S.loc ? '' : 'disabled';
         h += `<button type="button" class="gv-btn gv-ok" ${dis} onclick="gv.ras()">✔ Aucun désordre significatif (RAS)</button>`;
-        h += `<div class="gv-split">`
-           + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>`
-           + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷`
-           + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label>`
-           + `</div>`;
         h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Local inaccessible / non visité</button>`;
         h += `<div class="gv-split">` + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>` + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷` + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label></div>`;
         h += globalBtn();
