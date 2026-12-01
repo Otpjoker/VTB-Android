@@ -267,6 +267,12 @@
                     wrapper.append(cb, span); list.appendChild(wrapper);
                 });
             }
+            } else {
+                const empty = document.createElement('p');
+                empty.className = 'referentiel-empty';
+                empty.textContent = 'Aucun élément bâti au référentiel pour ce site';
+                list.appendChild(empty);
+            }
             document.getElementById('autocompleteList').style.display = 'none';
             document.getElementById('searchInput').value = '';
             saveData();
@@ -556,7 +562,7 @@
                 else if (nodeGravity(n)) { r.an++; r.vus++; }
                 else if (f.visite_ras) { r.ras++; r.vus++; }
                 else if (nodeHasData(n.id)) r.vus++;
-                (n.children || []).forEach(walk);
+                (n.children || []).forEach(c => { if (!LEVELS.includes(c.type)) walk(c); });
             })(L));
             return r;
         }
@@ -575,7 +581,7 @@
                 const f = ((nodeData[n.id] || {}).fields) || {}, name = path.concat(n.label).join(' > ');
                 if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
                 else if (!(n.children || []).length && !nodeGravity(n) && !f.visite_ras && !nodeHasData(n.id)) notSeen.push(name);
-                (n.children || []).forEach(c => walk(c, path.concat(n.label)));
+                (n.children || []).forEach(c => { if (!LEVELS.includes(c.type)) walk(c, path.concat(n.label)); });
             })(L, []));
             const urgent = sorted.filter(i => i.delai === 'conservatoire' || i.delai === 'immediat');
             const travaux = sorted.filter(i => i.delai && !['conservatoire', 'immediat'].includes(i.delai));
@@ -1890,7 +1896,7 @@
                     const exists = (node.children || []).some(n => n.type === 'eb' && ((eb.dataId && n.dataId === eb.dataId) || (!eb.dataId && n.label === eb.label)));
                     if (!exists) options.push(['eb', eb.label, eb.label, eb.dataId]);
                 });
-                options.push(['ae', 'Aire extérieure']);
+                options.push(['ae', 'Aire extérieure', '?ae']);
                 options.push(['eb', 'Autre élément bâti', '?eb']);
             }
             else if (node.type === 'eb') {
@@ -1899,7 +1905,7 @@
                 options.push(['etage', 'N+' + nextUp, 'N+' + nextUp], ['etage', 'N+X…', '?+'], ['cave', 'N-' + nextDown, 'N-' + nextDown], ['cave', 'N-X…', '?-']);
                 ['Façades','Toitures','Clos-couvert'].forEach(x=>options.push(['exterieur',x,x]));
             } else if (node.type === 'ae') { options = []; ['Sols','Accès','Limites','Végétaux','Équipements','Avoisinants'].forEach(x=>options.push(['exterieur',x,x])); }
-            else { options = [['zone', 'Local'], ['zone', 'Circulation horizontale'], ['escalier', 'Circulation verticale'], ['zone', 'Autre élément']]; }
+            else { options = [['zone', 'Local'], ['zone', 'Circulation horizontale'], ['escalier', 'Circulation verticale'], ['exterieur', 'Scène d’observation'], ['zone', 'Autre élément']]; }
             const menu = document.createElement('div');
             menu.className = 'tree-add-menu';
             menu.id = 'activeAddMenu';
@@ -1912,6 +1918,11 @@
                     if (exact === '?eb') {
                         const name = await uiPrompt('Nom de l’élément bâti :', { placeholder: 'Nom de l’EB', maxLength: 120, okLabel: 'Ajouter' });
                         if (!name || !name.trim()) return;
+                        addNode(parentId, type, label, name.trim(), '');
+                    } else if (exact === '?ae') {
+                        const name = await uiPrompt('Nom de l’aire extérieure :', { placeholder: 'Nom de l’AE', maxLength: 120, okLabel: 'Ajouter' });
+                        if (!name || !name.trim()) return;
+                        if ((node.children || []).some(n => n.type === 'ae' && n.label.trim().toLowerCase() === name.trim().toLowerCase())) { showToast('Une aire extérieure de ce nom existe déjà.', 'error'); return; }
                         addNode(parentId, type, label, name.trim(), '');
                     } else if (exact === '?+' || exact === '?-') { // niveau au numéro libre : N+X ou N-X
                         const v = await uiPrompt('Numéro du niveau (ex. 5) :', { placeholder: 'Ex. : 5', maxLength: 3, okLabel: 'Ajouter' });
