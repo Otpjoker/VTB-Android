@@ -540,7 +540,7 @@
             return out;
         }
         function bilanStats() {
-            const lv = ((structureTree && structureTree.children) || []).filter(n => ['etage', 'exterieur', 'cave'].includes(n.type));
+            const lv = collectSurveyNodes();
             const r = { total: 0, vus: 0, ras: 0, an: 0, inacc: 0, nobs: 0 };
             lv.forEach(L => (function walk(n) {
                 r.total++; const f = ((nodeData[n.id] || {}).fields) || {};
@@ -563,7 +563,7 @@
             };
             // Ne lister que les locaux terminaux sans saisie : les parents avec sous-locaux ne sont pas des oublis.
             const notSeen = [], inacc = [];
-            ((structureTree && structureTree.children) || []).filter(n => ['etage', 'exterieur', 'cave'].includes(n.type)).forEach(L => (function walk(n, path) {
+            collectSurveyNodes().forEach(L => (function walk(n, path) {
                 const f = ((nodeData[n.id] || {}).fields) || {}, name = path.concat(n.label).join(' > ');
                 if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
                 else if (!(n.children || []).length && !nodeGravity(n) && !f.visite_ras && !nodeHasData(n.id)) notSeen.push(name);
@@ -783,6 +783,9 @@
 
         function manualSave() { saveData(); showToast(); }
 
+        function syncSelectedEBFromGeneral(fields) {
+            if(!structureTree || structureTree.type!=='batiment')return; const label=String(fields.f_element_bati||'').trim(), dataId=String(fields.f_element_bati_id||'').trim(); if(!label)return; const ch=structureTree.children||(structureTree.children=[]); if(ch.some(n=>n.type==='eb'&&((dataId&&n.dataId===dataId)||(!dataId&&n.label===label))))return; ch.push({id:newNodeId(),type:'eb',label,dataId,collapsed:false,children:[]});
+        }
         function saveData() {
             if(!db || !currentInspectionId) return; // Ne rien sauver si on est sur le dashboard
             const form = document.getElementById("inspectionForm");
@@ -798,6 +801,7 @@
             if (!currentInspectionPersisted && isBlankInspection(dataObj)) { checkFilledSections(); return; }
             currentInspectionPersisted = true;
 
+            syncSelectedEBFromGeneral(dataObj);
             // Les images de plans vivent dans photoStore : on ne garde que imageId dans l'objet sauvegardé
             // (un plan sans imageId = ancien format, on conserve son image inline).
             const plansToSave = plansData.map(p => {
@@ -1096,8 +1100,8 @@
             return { id: 'root', type: 'batiment', label: 'Bâtiment', collapsed: false, children: [] };
         }
 
-        const TYPE_ICONS = { batiment: '🏢', etage: '🏬', exterieur: '🌳', cave: '⬇️', zone: '🚪', escalier: '🪜' };
-        const TYPE_LABELS = { batiment: 'Bâtiment', etage: 'Étage', exterieur: 'Extérieur', cave: 'Sous-sol', zone: 'Local / Zone', escalier: 'Circulation verticale' };
+        const TYPE_ICONS = { batiment: '🏢', eb: '🏛️', ae: '🌿', etage: '🏬', exterieur: '🌳', cave: '⬇️', zone: '🚪', escalier: '🪜' };
+        const TYPE_LABELS = { batiment: 'Bâtiment', eb: 'Élément bâti', ae: 'Aire extérieure', etage: 'Étage', exterieur: 'Scène extérieure', cave: 'Sous-sol', zone: 'Local / Zone', escalier: 'Circulation verticale' };
 
         // Barème d'appréciation commun (Guide métier VTB, section 2.2) : sélection unique parmi 4 états
         const ETATS_VTB = ["Satisfaisant", "À surveiller", "Non satisfaisant", "Non observable"];
@@ -1864,15 +1868,14 @@
             if (!node) return;
             const have = new Set((node.children || []).map(c => c.label));
             let options;
-            if (node.type === 'batiment') {
-                const nextUp = (() => { let k = 1; while (have.has('N+' + k)) k++; return k; })();
-                const nextDown = (() => { let k = 1; while (have.has('N-' + k)) k++; return k; })();
-                options = [];
-                if (!have.has('RDC')) options.push(['etage', 'RDC', 'RDC']);
-                options.push(['etage', 'N+' + nextUp, 'N+' + nextUp], ['etage', 'N+X…', '?+'], ['cave', 'N-' + nextDown, 'N-' + nextDown], ['cave', 'N-X…', '?-'], ['exterieur', 'Extérieur', null]);
-            } else {
-                options = [['zone', 'Local'], ['zone', 'Circulation horizontale'], ['escalier', 'Circulation verticale'], ['zone', 'Autre élément']];
-            }
+            if (node.type === 'batiment') { options = [['eb', 'Élément bâti'], ['ae', 'Aire extérieure']]; }
+            else if (node.type === 'eb') {
+                const nextUp = (() => { let k = 1; while (have.has('N+' + k)) k++; return k; })(), nextDown = (() => { let k = 1; while (have.has('N-' + k)) k++; return k; })();
+                options = []; if (!have.has('RDC')) options.push(['etage', 'RDC', 'RDC']);
+                options.push(['etage', 'N+' + nextUp, 'N+' + nextUp], ['etage', 'N+X…', '?+'], ['cave', 'N-' + nextDown, 'N-' + nextDown], ['cave', 'N-X…', '?-']);
+                ['Façades','Toitures','Clos-couvert'].forEach(x=>options.push(['exterieur',x,x]));
+            } else if (node.type === 'ae') { ['Sols','Accès','Limites','Végétaux','Équipements','Avoisinants'].forEach(x=>options.push(['exterieur',x,x])); }
+            else { options = [['zone', 'Local'], ['zone', 'Circulation horizontale'], ['escalier', 'Circulation verticale'], ['zone', 'Autre élément']]; }
             const menu = document.createElement('div');
             menu.className = 'tree-add-menu';
             menu.id = 'activeAddMenu';
@@ -1913,7 +1916,7 @@
                 label = baseLabel + ' ' + count;
             }
             parent.children = parent.children || [];
-            parent.children.push({ id, type, label: label, collapsed: false, children: [] });
+            parent.children.push({ id, type, label: label, collapsed: false, children: [], dataId: (type === 'eb' || type === 'ae') ? (exactLabel || '') : undefined });
             logAction('ajout_element', id, TYPE_LABELS[type] || type);
             parent.collapsed = false;
             saveData();
@@ -3854,6 +3857,7 @@
                         }
                     }
                     structureTree = data.tree || defaultTree();
+                    migrateLegacyTree(structureTree, data.fields || {});
                     nodeData = data.nodeData || {};
                     photoAnnotations = data.photoAnnotations || {};
                     journal = data.journal || [];
@@ -4686,6 +4690,8 @@ const gv = (function () {
     const esc = s => escapeHtml(String(s == null ? '' : s));
     const attr = s => esc(s).replace(/"/g, '&quot;');
     const LEVELS = ['etage', 'exterieur', 'cave'];
+    function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
+    function migrateLegacyTree(tree, fields) { if(!tree||tree.type!=='batiment')return; const direct=(tree.children||[]).filter(n=>['etage','cave','exterieur'].includes(n.type)); if(!direct.length)return; const eb={id:'n'+Date.now()+'legacy',type:'eb',label:fields.f_element_bati||'Élément bâti',collapsed:false,children:direct}; tree.children=(tree.children||[]).filter(n=>!direct.includes(n)); tree.children.unshift(eb); }
     const S = { screen: 'niveau', niv: null, loc: null, pend: [], noPhoto: false, cat: null, crit: null, opt: null, note: '', last: null, saved: null, lien: null, lienOpen: false, lienList: [], delai: null };
     let snT = null;
 
@@ -4693,7 +4699,7 @@ const gv = (function () {
     function persist() { try { localStorage.setItem(pkey(), JSON.stringify({ niv: S.niv })); } catch (e) {} }
     function restore() { try { return JSON.parse(localStorage.getItem(pkey()) || 'null'); } catch (e) { return null; } }
 
-    const levels = () => (structureTree.children || []).filter(n => LEVELS.includes(n.type));
+    const levels = () => collectSurveyNodes();
     // Le niveau lui-même + TOUS ses sous-éléments à n'importe quelle profondeur (ordre de l'arbre).
     // _path : chemin des parents de chaque élément (affichage « Pièce 1 › Local 2 »), sans toucher aux données.
     const _path = new Map();
