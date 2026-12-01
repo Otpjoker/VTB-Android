@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.14';
+        const VTB_VERSION = '1.1.15';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -4872,12 +4872,8 @@ const gv = (function () {
            + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label>`
            + `</div>`;
         h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Local inaccessible / non visité</button>`;
-        h += globalBtn();
-        h += '<div class="gv-split">'
-           + '<button type="button" class="gv-btn gv-dark" onclick="gv.addRoom()">🚪 + Local</button>'
-           + '<button type="button" class="gv-btn gv-dark" onclick="gv.addStair()">🪜 + Escalier</button>'
-           + '</div><p style="color:var(--text-muted);text-align:center;margin:-4px 0 12px;font-size:.85rem">Ajout rapide dans ce niveau (local ou escalier oublié)</p>';
-        if (!S.loc) h += '<p style="color:var(--text-muted);text-align:center">Touchez le local ci-dessus pour l\'évaluer.</p>';
+        h += `<div class="gv-split">` + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>` + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷` + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label></div>`;
+        h += globalBtn(); h += '<p style="color:var(--text-muted);text-align:center">Touchez le local ci-dessus pour l\'évaluer.</p>';
         h += '<button type="button" class="gv-link" onclick="gv.crumb(\'niv\')">🏬 Changer de niveau</button>' + editLink;
         return h;
     }
