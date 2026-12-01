@@ -22,7 +22,7 @@
 <body>
     <div id="toast" class="toast">Données sauvegardées !</div>
     <div class="container">
-        <h1>Visite VTB v1.1.14</h1>
+        <h1>Visite VTB v1.1.15</h1>
 
         <!-- Dashboard (Étape 0) -->
         <div class="step-content active" id="step-0">
@@ -244,7 +244,7 @@
 
         <!-- MODE VISITE GUIDÉE : couche additive au-dessus du formulaire (mêmes données : structureTree / nodeData) -->
         <div id="gvOverlay" role="dialog" aria-modal="true" aria-label="Visite guidée" aria-live="polite">
-            <div id="gvBar"><div id="gvCrumb"></div><div id="gvStat"></div><button type="button" id="gvTools" onclick="vtbTools.open()" aria-label="Boîte à outils" title="Boîte à outils">🧰</button><button type="button" id="gvQuit" onclick="gv.quit()">✕ Quitter</button></div>
+            <div id="gvBar"><div id="gvCrumb"></div><div id="gvStat"></div><button type="button" id="gvNiv" onclick="gv.crumb(\'niv\')" style="display:none">Niveau / scène</button><button type="button" id="gvTools" onclick="vtbTools.open()" aria-label="Boîte à outils" title="Boîte à outils">🧰</button><button type="button" id="gvQuit" onclick="gv.quit()">✕ Quitter</button></div>
             <div id="gvBody"></div>
             <div id="gvFoot"><div id="gvFootGrip" role="separator" aria-orientation="horizontal" aria-valuemin="14" aria-valuemax="72" aria-valuenow="28" aria-valuetext="28 % de la hauteur de l'écran" aria-label="Agrandir ou réduire le plan (glisser, ou toucher pour changer de taille)" tabindex="0" title="Glisser pour agrandir le plan"></div><div id="gvFootBar"><b id="gvFootTitle">&#128506; Plans <small style="font-weight:400">(touchez le plan pour modifier)</small></b><button type="button" id="gvPlansBtn" onclick="gv.plansEdit()">&#9998; Modifier</button></div><div id="gvFootHost"></div></div>
 
