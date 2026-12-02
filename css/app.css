@@ -644,3 +644,7 @@ textarea.gv-in{min-height:80px;padding:12px}
 .prep-toggle { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; border:0; background:transparent; color:var(--primary-color); padding:4px 2px; font-size:.95rem; font-weight:600; text-align:left; cursor:pointer; }
 .prep-toggle span { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:8px; background:var(--bg-color); color:var(--secondary-color); font-size:1rem; }
 #prepContent { padding-top:10px; }
+
+
+/* Message lorsqu'aucun élément bâti n'est disponible dans le référentiel */
+.referentiel-empty { margin: 8px 0; color: var(--text-muted, #6B7280); font-style: italic; }
