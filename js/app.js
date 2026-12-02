@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.22';
+        const VTB_VERSION = '1.1.23';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -14,6 +14,15 @@
         // Les identifiants EB directement rattachés sont calculés depuis le référentiel Patrimoine (eb_direct_ids).
 
         let referentiel = [];
+        // Nombre de sites qui référencent chaque EB : évite de traiter un EB partagé comme direct.
+        const ebReferentielUsage = new Map();
+        function rebuildEBReferentielUsage() {
+            ebReferentielUsage.clear();
+            referentiel.forEach(item => {
+                const ids = new Set(String(item.ids || '').split(';').map(id => id.trim()).filter(Boolean));
+                ids.forEach(id => ebReferentielUsage.set(id, (ebReferentielUsage.get(id) || 0) + 1));
+            });
+        }
 
         let currentStep = 0; // 0 = Dashboard
         const totalSteps = 4;
@@ -269,6 +278,7 @@
             req.onsuccess = function (e) {
                 if (e.target.result) {
                     referentiel = e.target.result.data || [];
+                    rebuildEBReferentielUsage();
                 }
                 updateReferentielStatus(e.target.result ? e.target.result.syncedAt : null);
                 applyEmbeddedReferentiel(); // applique le fichier data/referentiel.json s'il est nouveau
@@ -317,6 +327,7 @@
                     tx.onabort = () => reject(tx.error || new Error("transaction annulée"));
                 });
                 referentiel = data;
+                rebuildEBReferentielUsage();
                 updateReferentielStatus(now);
                 showToast("Référentiel mis à jour : " + vtbCountLabel(data.length, "établissement", "établissements") + ".");
             } catch (err) {
@@ -359,7 +370,15 @@
             document.getElementById('f_element_bati_id').value = '';
             if(item.lib && item.ids) {
                 const libs = item.lib.split(';'), ids = item.ids.split(';');
-                const directIds = new Set(String(item.eb_direct_ids || '').split(';').filter(Boolean));
+                const directIds = new Set(String(item.eb_direct_ids || '').split(';').map(id => id.trim()).filter(Boolean));
+                const siteIds = String(item.eb_site_ids || '').split(';').map(id => id.trim()).filter(Boolean);
+                // Repli prudent : un seul EB sur ce site, sans rattachement direct explicite,
+                // et cet identifiant n'est référencé par aucun autre site du référentiel.
+                // Les EB partagés restent donc classés « site » (gris).
+                if (ids.length === 1 && siteIds.length === 1 && !directIds.size) {
+                    const onlyId = String(ids[0] || '').trim();
+                    if (onlyId && onlyId === siteIds[0] && ebReferentielUsage.get(onlyId) === 1) directIds.add(onlyId);
+                }
                 const ebItems = libs.map((libText, index) => ({
                     label: libText,
                     id: String(ids[index] || ''),
