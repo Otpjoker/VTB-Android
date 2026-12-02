@@ -1122,7 +1122,7 @@
         }
 
         const TYPE_ICONS = { batiment: '🏢', eb: '🏛️', ae: '🌿', etage: '🏬', exterieur: '🌳', cave: '⬇️', zone: '🚪', escalier: '🪜' };
-        const TYPE_LABELS = { batiment: 'Bâtiment', eb: 'Élément bâti', ae: 'Aire extérieure', etage: 'Étage', exterieur: 'Scène extérieure', cave: 'Sous-sol', zone: 'Local / Zone', escalier: 'Circulation verticale' };
+        const TYPE_LABELS = { batiment: 'Élément', eb: 'Élément bâti', ae: 'Aire extérieure', etage: 'Étage', exterieur: 'Scène extérieure', cave: 'Sous-sol', zone: 'Local / Zone', escalier: 'Circulation verticale' };
 
         // Barème d'appréciation commun (Guide métier VTB, section 2.2) : sélection unique parmi 4 états
         const ETATS_VTB = ["Satisfaisant", "À surveiller", "Non satisfaisant", "Non observable"];
@@ -3916,6 +3916,7 @@
                     if (document.getElementById('f_element_bati_list')) updateEBId(false);
                     structureTree = data.tree || defaultTree();
                     migrateLegacyTree(structureTree, data.fields || {});
+                    if (structureTree && structureTree.id === 'root' && structureTree.label === 'Bâtiment') structureTree.label = 'Élément';
                     nodeData = data.nodeData || {};
                     photoAnnotations = data.photoAnnotations || {};
                     journal = data.journal || [];
