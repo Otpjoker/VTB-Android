@@ -1,6 +1,6 @@
 {
   "name": "vtb-android",
-  "version": "1.0.0",
+  "version": "1.1.23",
   "private": true,
   "description": "VTB Android application built with Capacitor",
   "scripts": {
