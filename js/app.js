@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.15';
+        const VTB_VERSION = '1.1.22';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -11,6 +11,8 @@
         // Le référentiel est fourni avec l'appli (data/referentiel.json, mis en cache par le service worker)
         // et recopié dans IndexedDB (object store "referentielStore") : voir applyEmbeddedReferentiel().
         // Usage 100% hors ligne dès la première ouverture réussie avec du réseau.
+        // Les identifiants EB directement rattachés sont calculés depuis le référentiel Patrimoine (eb_direct_ids).
+
         let referentiel = [];
 
         let currentStep = 0; // 0 = Dashboard
@@ -125,30 +127,81 @@
         }
 
         // Construit une ligne EB identique pour les nouvelles visites et les visites restaurées.
-        function buildEBItem(value, dataId = '', checked = false) {
+        function buildEBItem(value, dataId = '', checked = false, name = 'element_bati_lib', isDirect = false) {
             const wrapper = document.createElement('label');
-            wrapper.className = 'eb-checkbox-item' + (checked ? ' is-checked' : '');
+            wrapper.className = 'eb-checkbox-item' + (name === 'element_ae_lib' ? ' ae-checkbox-item' : ' eb-building-item' + (isDirect ? ' is-direct' : ' is-site')) + (checked ? ' is-checked' : '');
             const cb = document.createElement('input');
-            cb.type = 'checkbox'; cb.name = 'element_bati_lib'; cb.value = value;
+            cb.type = 'checkbox'; cb.name = name; cb.value = value;
             cb.checked = !!checked;
             if (dataId) cb.dataset.id = dataId;
-            cb.addEventListener('change', updateEBId);
-            const text = document.createElement('span');
-            const splitAt = String(value).indexOf(' - ');
-            if (splitAt > 0) {
-                const code = document.createElement('span');
-                code.className = 'eb-code';
-                code.textContent = String(value).slice(0, splitAt);
-                const label = document.createElement('span');
-                label.textContent = String(value).slice(splitAt + 3);
-                text.append(code, label);
+            cb.addEventListener('change', () => {
+                wrapper.classList.toggle('is-checked', cb.checked);
+                updateEBId();
+            });
+
+            const content = document.createElement('span');
+            content.className = 'eb-item-content';
+            const raw = String(value || '');
+
+            if (name === 'element_ae_lib') {
+                const split = raw.indexOf('>');
+                if (split > 0) {
+                    const code = document.createElement('span');
+                    code.className = 'eb-code ae-code';
+                    code.textContent = raw.slice(0, split).trim();
+                    const title = document.createElement('span');
+                    title.className = 'eb-item-title';
+                    title.textContent = raw.slice(split + 1).trim();
+                    content.append(code, title);
+                } else {
+                    content.textContent = raw;
+                }
             } else {
-                text.textContent = value;
+                const colon = raw.indexOf(':');
+                const slash = raw.lastIndexOf('/');
+                if (colon > 0) {
+                    const code = document.createElement('span');
+                    code.className = 'eb-code';
+                    code.textContent = raw.slice(0, colon).trim();
+
+                    const details = raw.slice(colon + 1, slash > colon ? slash : raw.length).trim();
+                    const address = slash > colon ? raw.slice(slash + 1).trim() : '';
+                    const dash = details.indexOf(' - ');
+                    const title = document.createElement('span');
+                    title.className = 'eb-item-title';
+                    title.textContent = dash > 0 ? details.slice(0, dash).trim() : details;
+                    content.append(code, title);
+
+                    if (dash > 0) {
+                        const sub = document.createElement('span');
+                        sub.className = 'eb-item-subtitle';
+                        sub.textContent = details.slice(dash + 3).trim();
+                        content.append(sub);
+                    }
+                    if (address) {
+                        const addr = document.createElement('span');
+                        addr.className = 'eb-item-address';
+                        addr.textContent = address;
+                        content.append(addr);
+                    }
+                } else {
+                    const splitAt = raw.indexOf(' - ');
+                    if (splitAt > 0) {
+                        const code = document.createElement('span');
+                        code.className = 'eb-code';
+                        code.textContent = raw.slice(0, splitAt);
+                        const title = document.createElement('span');
+                        title.className = 'eb-item-title';
+                        title.textContent = raw.slice(splitAt + 3);
+                        content.append(code, title);
+                    } else {
+                        content.textContent = raw;
+                    }
+                }
             }
-            wrapper.append(cb, text);
+            wrapper.append(cb, content);
             return wrapper;
         }
-
         function ensureEBControls() {
             const list = document.getElementById('f_element_bati_list');
             if (!list) return null;
@@ -178,8 +231,8 @@
 
         // Liste déroulante des éléments bâtis : on ne restaure que des <option> reconstruites par le DOM
         // (l'ancien code réinjectait du HTML brut stocké en base ou importé = faille XSS).
-        function restoreEBOptions(html, selectedValues = []) {
-            const list = document.getElementById('f_element_bati_list');
+        function restoreEBOptions(html, selectedValues = [], listId = 'f_element_bati_list', name = 'element_bati_lib') {
+            const list = document.getElementById(listId);
             if (!list) return;
             const doc = new DOMParser().parseFromString('<div>' + String(html || '') + '</div>', 'text/html');
             const frag = document.createDocumentFragment();
@@ -188,7 +241,7 @@
             const entries = oldChecks.length ? oldChecks.map(o => ({value:o.value, checked:o.hasAttribute('checked'), dataId:o.dataset.id})) : oldOptions.map(o => ({value:o.value, checked:o.selected || o.hasAttribute('selected'), dataId:o.dataset.id}));
             const selected = Array.isArray(selectedValues) ? selectedValues : (selectedValues == null || selectedValues === '' ? [] : [selectedValues]);
             entries.forEach(o => {
-                frag.appendChild(buildEBItem(o.value, o.dataId, o.checked || selected.includes(o.value)));
+                frag.appendChild(buildEBItem(o.value, o.dataId, o.checked || selected.includes(o.value), name));
             });
             list.replaceChildren(frag);
             updateEBId(false);
@@ -306,14 +359,47 @@
             document.getElementById('f_element_bati_id').value = '';
             if(item.lib && item.ids) {
                 const libs = item.lib.split(';'), ids = item.ids.split(';');
-                libs.forEach((libText, index) => {
-                    list.appendChild(buildEBItem(libText, ids[index] || '', false));
+                const directIds = new Set(String(item.eb_direct_ids || '').split(';').filter(Boolean));
+                const ebItems = libs.map((libText, index) => ({
+                    label: libText,
+                    id: String(ids[index] || ''),
+                    originalIndex: index,
+                    order: (String(libText).match(/\bEB\s*0*(\d+)/i) || [])[1]
+                }));
+                ebItems.sort((a, b) => {
+                    if (a.order == null && b.order == null) return a.originalIndex - b.originalIndex;
+                    if (a.order == null) return 1;
+                    if (b.order == null) return -1;
+                    return Number(a.order) - Number(b.order) || a.originalIndex - b.originalIndex;
+                });
+                ebItems.forEach(({ label, id }) => {
+                    list.appendChild(buildEBItem(label, id, false, 'element_bati_lib', directIds.has(id)));
                 });
             } else {
                 const empty = document.createElement('p');
                 empty.className = 'referentiel-empty';
                 empty.textContent = 'Aucun élément bâti au référentiel pour ce site';
                 list.appendChild(empty);
+            }
+            const aeList = document.getElementById('f_aire_ext_list');
+            if (aeList) {
+                aeList.replaceChildren();
+                if (item.ae_lib && item.ae_ids) {
+                    const labels = item.ae_lib.split(';'), ids = item.ae_ids.split(';');
+                    const seenAEs = new Set();
+                    labels.forEach((label, index) => {
+                        const aeId = String(ids[index] || '').trim();
+                        const key = aeId ? 'id:' + aeId : 'label:' + String(label).trim().toLowerCase();
+                        if (seenAEs.has(key)) return;
+                        seenAEs.add(key);
+                        aeList.appendChild(buildEBItem(label, aeId, false, 'element_ae_lib'));
+                    });
+                } else {
+                    const p = document.createElement('p');
+                    p.className = 'referentiel-empty';
+                    p.textContent = 'Aucune aire extérieure au référentiel pour ce site';
+                    aeList.appendChild(p);
+                }
             }
             updateEBId(false);
             document.getElementById('autocompleteList').style.display = 'none';
@@ -322,6 +408,10 @@
         }
         function selectedEBs() {
             return Array.from(document.querySelectorAll('#f_element_bati_list input[type="checkbox"]:checked'))
+                .map(cb => ({ label: cb.value, dataId: cb.dataset.id || '' }));
+        }
+        function selectedAEs() {
+            return Array.from(document.querySelectorAll('#f_aire_ext_list input[type="checkbox"]:checked'))
                 .map(cb => ({ label: cb.value, dataId: cb.dataset.id || '' }));
         }
         function updateEBId(save = true) {
@@ -872,12 +962,20 @@
             for(let [k,v] of formData.entries()) {
                 if(v instanceof File) continue;
                 if(k === 'element_bati_lib') { (dataObj.element_bati_lib || (dataObj.element_bati_lib=[])).push(v); continue; }
+                if(k === 'element_ae_lib') { (dataObj.element_ae_lib || (dataObj.element_ae_lib=[])).push(v); continue; }
                 dataObj[k] = v;
             }
             dataObj.element_bati_lib = dataObj.element_bati_lib || [];
             const ebListClone = document.getElementById('f_element_bati_list').cloneNode(true);
             ebListClone.querySelectorAll('input[type="checkbox"]').forEach(cb => { if (cb.checked) cb.setAttribute('checked', ''); else cb.removeAttribute('checked'); });
             dataObj['f_element_bati_innerHTML'] = ebListClone.innerHTML; // reconstitué via restoreEBOptions()
+            dataObj.element_ae_lib = dataObj.element_ae_lib || [];
+            const aeList = document.getElementById('f_aire_ext_list');
+            if (aeList) {
+                const aeClone = aeList.cloneNode(true);
+                aeClone.querySelectorAll('input[type="checkbox"]').forEach(cb => { if (cb.checked) cb.setAttribute('checked', ''); else cb.removeAttribute('checked'); });
+                dataObj['f_aire_ext_innerHTML'] = aeClone.innerHTML;
+            }
 
             // Une nouvelle inspection n'est créée en base qu'à la première vraie saisie
             if (!currentInspectionPersisted && isBlankInspection(dataObj)) { checkFilledSections(); return; }
@@ -904,7 +1002,7 @@
         // Inspection "vierge" = rien saisi hormis la date pré-remplie
         function isBlankInspection(fields) {
             const noField = Object.keys(fields).every(k =>
-                k === 'date_visite' || k === 'f_element_bati_innerHTML' || String(fields[k]).trim() === '');
+                k === 'date_visite' || k === 'f_element_bati_innerHTML' || k === 'f_aire_ext_innerHTML' || String(fields[k]).trim() === '');
             const noTree = !structureTree || !(structureTree.children || []).length;
             return noField && noTree && Object.keys(nodeData).length === 0 && plansData.length === 0;
         }
@@ -1955,6 +2053,10 @@
                     const exists = (node.children || []).some(n => n.type === 'eb' && ((eb.dataId && n.dataId === eb.dataId) || (!eb.dataId && n.label === eb.label)));
                     if (!exists) options.push(['eb', eb.label, eb.label, eb.dataId]);
                 });
+                selectedAEs().forEach(ae => {
+                    const exists = (node.children || []).some(n => n.type === 'ae' && ((ae.dataId && n.dataId === ae.dataId) || (!ae.dataId && n.label === ae.label)));
+                    if (!exists) options.push(['ae', ae.label, ae.label, ae.dataId]);
+                });
                 options.push(['ae', 'Aire extérieure', '?ae']);
                 options.push(['eb', 'Autre élément bâti', '?eb']);
             }
@@ -2001,7 +2103,7 @@
         function addNode(parentId, type, baseLabel, exactLabel, dataId = '') {
             const parent = findNode(parentId);
             if (!parent) return;
-            if (parent.type === 'batiment' && type === 'eb' && (parent.children || []).some(n => n.type === 'eb' && ((dataId && n.dataId === dataId) || (exactLabel && n.label === exactLabel)))) { showToast('Cet élément bâti existe déjà dans le Cheminement.', 'error'); return; }
+            if (parent.type === 'batiment' && (type === 'eb' || type === 'ae') && (parent.children || []).some(n => n.type === type && ((dataId && n.dataId === dataId) || (exactLabel && n.label === exactLabel)))) { showToast('Cet élément existe déjà dans le Cheminement.', 'error'); return; }
             const id = 'n' + Date.now() + Math.floor(Math.random() * 1000);
             let label;
             if (exactLabel) {
@@ -3674,6 +3776,7 @@
             if (!data) { showToast("Visite introuvable.", "error"); return; }
             const keep = new Set(Array.from(document.querySelectorAll('#step-1 [name]')).map(e => e.name));
             keep.add('f_element_bati_innerHTML');
+            keep.add('f_aire_ext_innerHTML');
             const fields = {};
             Object.entries(data.fields || {}).forEach(([k, v]) => { if (keep.has(k)) fields[k] = v; });
 
@@ -3905,6 +4008,7 @@
             document.getElementById('f_date').valueAsDate = new Date();
             const ebList = document.getElementById('f_element_bati_list');
             if (ebList) ebList.replaceChildren();
+            const aeList = document.getElementById('f_aire_ext_list'); if (aeList) aeList.replaceChildren();
             const ebIdField = document.getElementById('f_element_bati_id');
             if (ebIdField) ebIdField.value = ''; 
 
@@ -3948,13 +4052,18 @@
                 if(data) {
                     const form = document.getElementById("inspectionForm");
                     form.reset();
+                    const aeList = document.getElementById('f_aire_ext_list');
+                    if (aeList) aeList.replaceChildren();
 
                     if(data.fields['f_element_bati_innerHTML']) {
                         restoreEBOptions(data.fields['f_element_bati_innerHTML'], data.fields.element_bati_lib);
                     }
+                    if(data.fields['f_aire_ext_innerHTML']) {
+                        restoreEBOptions(data.fields['f_aire_ext_innerHTML'], data.fields.element_ae_lib, 'f_aire_ext_list', 'element_ae_lib');
+                    }
 
                     for(let key in data.fields) {
-                        if(key === 'f_element_bati_innerHTML') continue;
+                        if(key === 'f_element_bati_innerHTML' || key === 'f_aire_ext_innerHTML') continue;
                         const elements = form.elements[key];
                         if(elements) {
                             if (elements.tagName === "SELECT") {
