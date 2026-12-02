@@ -4773,7 +4773,16 @@ const gv = (function () {
         (function walk(n, p) { (n.children || []).forEach(c => { out.push(c); _path.set(c.id, p); walk(c, p ? p + ' › ' + c.label : c.label); }); })(lv, '');
         return out;
     };
-    const nm = (lv, n) => n.id === lv.id ? n.label + ' (général)' : ((_path.get(n.id) ? _path.get(n.id) + ' › ' : '') + n.label);
+    const nm = (lv, n) => {
+        if (n.id === lv.id) return n.label + ' (général)';
+        const path = _path.get(n.id) || '';
+        // Les scènes d'observation doivent rester rattachées visuellement au local qui les contient.
+        if (n.type === 'exterieur') {
+            const local = gvAncestorLabel(n, ['zone', 'escalier']);
+            if (local) return local + ' — ' + n.label;
+        }
+        return (path ? path + ' › ' : '') + n.label;
+    };
     const done = n => nodeHasData(n.id);
     function refresh() { _gravCache = new Map(); saveData(); renderTree(); }
     function nd(id) { return nodeData[id] || (nodeData[id] = { fields: {}, photos: [] }); }
@@ -4857,14 +4866,28 @@ const gv = (function () {
     const globalBtn = () => '<button type="button" class="gv-btn gv-global" onclick="gv.global()">🔁 Nouvelle fiche globale (désordre qui se répète)' + (globalFiches.length ? ' <small>(' + globalFiches.length + ' déjà créée' + (globalFiches.length > 1 ? 's' : '') + ')</small>' : '') + '</button>' + (globalFiches.length ? '<button type="button" class="gv-link" onclick="openGlobalList()">🔎 Retrouver / modifier les fiches globales</button>' : '');
     const editLink = '<button type="button" class="gv-link" onclick="gv.editStructure()">✏️ Ajouter / modifier des locaux (structure du bâtiment)</button>';
 
+    function gvAncestorLabel(node, types) {
+        let result = null;
+        function walk(current, ancestors) {
+            if (!current || result) return;
+            if (current.id === node.id) {
+                for (let i = ancestors.length - 1; i >= 0; i--) {
+                    if (types.includes(ancestors[i].type)) { result = ancestors[i].label; break; }
+                }
+                return;
+            }
+            (current.children || []).forEach(child => walk(child, ancestors.concat(current)));
+        }
+        walk(structureTree || defaultTree(), []);
+        return result;
+    }
     function gvLevelLabel(level) {
-        let owner = null;
-        (function walk(n) {
-            if (owner || !n) return;
-            if ((n.children || []).some(c => c.id === level.id)) { if (n.type === 'eb') owner = n.label; return; }
-            (n.children || []).forEach(walk);
-        })(structureTree || defaultTree());
+        const owner = gvAncestorLabel(level, ['eb', 'ae']);
         return owner ? owner + ' — ' + level.label : level.label;
+    }
+    function gvSceneLabel(scene) {
+        const local = gvAncestorLabel(scene, ['zone', 'escalier']);
+        return local ? local + ' — ' + scene.label : scene.label;
     }
     function vNiveau() {
         let h = '<h2 class="gv-h">Où êtes-vous ?</h2>';
