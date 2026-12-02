@@ -124,6 +124,58 @@
             return bad;
         }
 
+        // Construit une ligne EB identique pour les nouvelles visites et les visites restaurées.
+        function buildEBItem(value, dataId = '', checked = false) {
+            const wrapper = document.createElement('label');
+            wrapper.className = 'eb-checkbox-item' + (checked ? ' is-checked' : '');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox'; cb.name = 'element_bati_lib'; cb.value = value;
+            cb.checked = !!checked;
+            if (dataId) cb.dataset.id = dataId;
+            cb.addEventListener('change', updateEBId);
+            const text = document.createElement('span');
+            const splitAt = String(value).indexOf(' - ');
+            if (splitAt > 0) {
+                const code = document.createElement('span');
+                code.className = 'eb-code';
+                code.textContent = String(value).slice(0, splitAt);
+                const label = document.createElement('span');
+                label.textContent = String(value).slice(splitAt + 3);
+                text.append(code, label);
+            } else {
+                text.textContent = value;
+            }
+            wrapper.append(cb, text);
+            return wrapper;
+        }
+
+        function ensureEBControls() {
+            const list = document.getElementById('f_element_bati_list');
+            if (!list) return null;
+            let controls = document.getElementById('eb-list-controls');
+            if (!controls) {
+                controls = document.createElement('div');
+                controls.id = 'eb-list-controls';
+                controls.className = 'eb-list-controls';
+                const count = document.createElement('span');
+                count.id = 'eb-selected-count';
+                count.className = 'eb-selected-count';
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.id = 'eb-toggle-all';
+                toggle.className = 'eb-toggle-all';
+                toggle.addEventListener('click', () => {
+                    const boxes = Array.from(list.querySelectorAll('input[type="checkbox"]'));
+                    const shouldCheck = boxes.some(cb => !cb.checked);
+                    boxes.forEach(cb => { cb.checked = shouldCheck; });
+                    updateEBId();
+                });
+                controls.append(count, toggle);
+                list.insertAdjacentElement('afterend', controls);
+            }
+            return controls;
+        }
+
         // Liste déroulante des éléments bâtis : on ne restaure que des <option> reconstruites par le DOM
         // (l'ancien code réinjectait du HTML brut stocké en base ou importé = faille XSS).
         function restoreEBOptions(html, selectedValues = []) {
@@ -136,15 +188,10 @@
             const entries = oldChecks.length ? oldChecks.map(o => ({value:o.value, checked:o.hasAttribute('checked'), dataId:o.dataset.id})) : oldOptions.map(o => ({value:o.value, checked:o.selected || o.hasAttribute('selected'), dataId:o.dataset.id}));
             const selected = Array.isArray(selectedValues) ? selectedValues : (selectedValues == null || selectedValues === '' ? [] : [selectedValues]);
             entries.forEach(o => {
-                const wrapper = document.createElement('label'); wrapper.className = 'eb-checkbox-item';
-                const n = document.createElement('input'); n.type = 'checkbox'; n.name = 'element_bati_lib'; n.value = o.value;
-                n.checked = o.checked || selected.includes(o.value);
-                if (o.dataId) n.dataset.id = o.dataId;
-                n.addEventListener('change', updateEBId);
-                const span = document.createElement('span'); span.textContent = o.value;
-                wrapper.append(n, span); frag.appendChild(wrapper);
+                frag.appendChild(buildEBItem(o.value, o.dataId, o.checked || selected.includes(o.value)));
             });
             list.replaceChildren(frag);
+            updateEBId(false);
         }
 
         // ====================================================
@@ -260,11 +307,7 @@
             if(item.lib && item.ids) {
                 const libs = item.lib.split(';'), ids = item.ids.split(';');
                 libs.forEach((libText, index) => {
-                    const wrapper = document.createElement('label'); wrapper.className = 'eb-checkbox-item';
-                    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.name = 'element_bati_lib'; cb.value = libText; cb.dataset.id = ids[index] || '';
-                    cb.addEventListener('change', updateEBId);
-                    const span = document.createElement('span'); span.textContent = libText;
-                    wrapper.append(cb, span); list.appendChild(wrapper);
+                    list.appendChild(buildEBItem(libText, ids[index] || '', false));
                 });
             } else {
                 const empty = document.createElement('p');
@@ -272,6 +315,7 @@
                 empty.textContent = 'Aucun élément bâti au référentiel pour ce site';
                 list.appendChild(empty);
             }
+            updateEBId(false);
             document.getElementById('autocompleteList').style.display = 'none';
             document.getElementById('searchInput').value = '';
             saveData();
@@ -284,6 +328,21 @@
             const selected = selectedEBs();
             const hidden = document.getElementById('f_element_bati_id');
             if (hidden) hidden.value = JSON.stringify(selected.map(o => o.dataId));
+            const list = document.getElementById('f_element_bati_list');
+            if (list) {
+                list.querySelectorAll('.eb-checkbox-item').forEach(item => {
+                    const cb = item.querySelector('input[type="checkbox"]');
+                    item.classList.toggle('is-checked', !!(cb && cb.checked));
+                });
+                const count = document.getElementById('eb-selected-count');
+                const toggle = document.getElementById('eb-toggle-all');
+                const boxes = Array.from(list.querySelectorAll('input[type="checkbox"]'));
+                if (count) count.textContent = selected.length + (selected.length > 1 ? ' éléments bâtis sélectionnés' : ' élément bâti sélectionné');
+                if (toggle) {
+                    toggle.hidden = boxes.length <= 3;
+                    toggle.textContent = boxes.length && boxes.every(cb => cb.checked) ? 'Tout décocher' : 'Tout cocher';
+                }
+            }
             if (save) saveData();
         }
 
