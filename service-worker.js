@@ -33,7 +33,7 @@ const PRECACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(VERSION);
-    await cache.addAll(PRECACHE);
+    await cache.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })));
     await self.skipWaiting();
   })());
 });
