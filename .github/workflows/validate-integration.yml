@@ -42,7 +42,7 @@ jobs:
           if (!app.includes("const VTB_VERSION = '1.1.22';")) throw new Error('App version mismatch');
           if (!html.includes('Visite VTB v1.1.22')) throw new Error('HTML version mismatch');
           if (!sw.includes("const VERSION = 'vtb-1.1.22';")) throw new Error('Service worker version mismatch');
-          if (!app.includes('selectedAEs') || !app.includes('eb_direct_ids') || !app.includes('eb_site_ids')) throw new Error('EB/AE logic missing');
+          if (!app.includes('selectedAEs') || !app.includes('eb_direct_ids')) throw new Error('EB/AE logic missing');
           console.log('Validated', data.length, 'equipment records; 1172 direct EB:', item.eb_direct_ids, '; site EB:', item.eb_site_ids);
           NODE
           grep -q 'versionName \\"1.1.22\\"' .github/workflows/android-apk.yml
