@@ -330,6 +330,7 @@
             if (hidden) hidden.value = JSON.stringify(selected.map(o => o.dataId));
             const list = document.getElementById('f_element_bati_list');
             if (list) {
+                ensureEBControls();
                 list.querySelectorAll('.eb-checkbox-item').forEach(item => {
                     const cb = item.querySelector('input[type="checkbox"]');
                     item.classList.toggle('is-checked', !!(cb && cb.checked));
