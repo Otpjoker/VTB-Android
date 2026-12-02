@@ -648,3 +648,84 @@ textarea.gv-in{min-height:80px;padding:12px}
 
 /* Message lorsqu'aucun élément bâti n'est disponible dans le référentiel */
 .referentiel-empty { margin: 8px 0; color: var(--text-muted, #6B7280); font-style: italic; }
+
+
+/* Sélection des éléments bâtis : lignes tactiles et état sélectionné */
+.eb-checkbox-list {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.eb-checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    box-sizing: border-box;
+    background: var(--surface);
+}
+.eb-checkbox-item input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    accent-color: var(--accent-color);
+    margin: 0;
+}
+.eb-checkbox-item > span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+.eb-checkbox-item:has(input:checked),
+.eb-checkbox-item.is-checked {
+    background: #EEF1FF;
+    border-color: var(--accent-color);
+    font-weight: 700;
+}
+.eb-code {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--primary-color);
+    font-size: .78rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.eb-list-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+.eb-selected-count {
+    color: var(--text-muted);
+    font-size: .85rem;
+}
+.eb-toggle-all {
+    border: 0;
+    background: transparent;
+    color: var(--accent-color);
+    padding: 6px 0;
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.eb-toggle-all[hidden] { display: none; }
