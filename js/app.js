@@ -531,36 +531,17 @@
         // ----------------------------------------------------
         // LOGIQUE MULTI-INSPECTIONS : DB, WIZARD, DASHBOARD
         // ----------------------------------------------------
-        // Version 3 : ajout du store "referentielStore" pour le référentiel des sites
-        // Version 4 : ajout du store "photoStore" (photos et images de plans, stockées en Blob, une seule fois)
-        // Ouverture « auto-réparante » : si la base existe déjà (autre version de l'appli) mais qu'il lui manque un store,
-        // on relève la version pour le créer — sinon l'import de plans/photos échoue avec « NotFoundError ».
-        const VTB_STORES = ["formData", "referentielStore", "photoStore"];
+        // L'adaptateur encapsule l'ouverture et l'auto-réparation du schéma IndexedDB.
+        // Les accès aux stores restent inchangés à cette étape pour préserver le comportement.
         function openVtbDb(version) {
-            const request = version ? indexedDB.open("VTB_InspectionDB", version) : indexedDB.open("VTB_InspectionDB");
-            request.onupgradeneeded = function(e) {
-                const d = e.target.result;
-                if(!d.objectStoreNames.contains("formData")) d.createObjectStore("formData", { keyPath: "id" });
-                if(!d.objectStoreNames.contains("referentielStore")) d.createObjectStore("referentielStore", { keyPath: "id" });
-                if(!d.objectStoreNames.contains("photoStore")) {
-                    const ps = d.createObjectStore("photoStore", { keyPath: "id" });
-                    ps.createIndex("inspectionId", "inspectionId", { unique: false }); // suppression en cascade
-                }
-            };
-            request.onsuccess = function(e) {
-                const d = e.target.result;
-                const missing = VTB_STORES.filter(n => !d.objectStoreNames.contains(n));
-                if (missing.length) { const v = d.version + 1; d.close(); openVtbDb(v); return; }
-                db = d;
-                db.onversionchange = () => db.close(); // évite de bloquer une mise à jour de schéma dans un autre onglet
+            VTBIndexedDB.open(version).then(function (database) {
+                db = database;
+                db.onversionchange = () => db.close();
                 loadReferentielFromDB();
-                loadDashboard(); // Charge le tableau de bord par défaut
-            };
-            request.onerror = function(e) {
-                if (request.error && request.error.name === 'VersionError') { e.preventDefault(); openVtbDb(); return; } // base plus récente : on la prend telle quelle
-                showToast('Base locale inaccessible (' + ((request.error && request.error.name) || 'erreur') + ').', 'error');
-            };
-            request.onblocked = function() { showToast('Fermez les autres onglets VTB puis rechargez la page.', 'error'); };
+                loadDashboard();
+            }).catch(function (error) {
+                showToast('Base locale inaccessible (' + ((error && error.message) || 'erreur') + ').', 'error');
+            });
         }
         openVtbDb(4);
 
