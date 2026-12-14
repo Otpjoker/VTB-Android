@@ -81,8 +81,14 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 
   async function openConnection() {
     const state = await sqlite.isConnection(DATABASE, false);
-    if (state.result) connection = await sqlite.retrieveConnection(DATABASE, false);
-    else connection = await sqlite.createConnection(DATABASE, false, 'no-encryption', 1, false);
+    if (state.result) {
+      connection = await sqlite.retrieveConnection(DATABASE, false);
+    } else {
+      // A WebView reload can reset the JS connection registry while the native plugin
+      // still holds the old connection. Close that stale native handle before recreating it.
+      await sqlite.closeConnection(DATABASE, false).catch(() => {});
+      connection = await sqlite.createConnection(DATABASE, false, 'no-encryption', 1, false);
+    }
     const opened = await connection.isDBOpen();
     if (!opened.result) await connection.open();
     await connection.execute(
