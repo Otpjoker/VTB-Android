@@ -69,6 +69,7 @@ jobs:
       - name: Build Android-only SQLite bridge
         run: |
           set -euo pipefail
+          mkdir -p www/js/db
           npm run build:android-storage
           test -s www/js/db/native-sqlite-store.js
           sed -i '/<script defer src="js\/app.js"><\/script>/i\    <script defer src="js/db/native-sqlite-store.js"></script>' www/index.html
