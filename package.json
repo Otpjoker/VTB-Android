@@ -5,14 +5,17 @@
   "description": "VTB Android application built with Capacitor",
   "scripts": {
     "android:sync": "cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "build:android-storage": "esbuild android/native-sqlite-store.js --bundle --platform=browser --format=iife --target=es2020 --outfile=www/js/db/native-sqlite-store.js"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
-    "@capacitor/core": "^7.4.3"
+    "@capacitor/core": "^7.4.3",
+    "@capacitor-community/sqlite": "7.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
+    "esbuild": "^0.25.0",
     "typescript": "^5.9.3"
   }
 }
