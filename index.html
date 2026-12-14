@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Formulaire de Visite VTB (Smart)</title>
+    <title>Formulaire de Visite VTB (Smart) — v1.1.24</title>
     <!-- Libs embarquées en local (exceljs 4.4.0, jspdf 2.5.1, jspdf-autotable 3.8.2) : fonctionnement 100% hors ligne -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -22,7 +22,7 @@
 <body>
     <div id="toast" class="toast">Données sauvegardées !</div>
     <div class="container">
-        <h1>Visite VTB v1.1.23</h1>
+        <h1>Visite VTB v1.1.24</h1>
 
         <!-- Dashboard (Étape 0) -->
         <div class="step-content active" id="step-0">
@@ -50,6 +50,13 @@
             </div>
 
             <div id="storageBox" class="storage-box"></div>
+
+            <div class="section-extras" style="margin:15px 0; padding:15px;">
+                <strong>Mise à jour de l’application</strong>
+                <small id="updateVersion" style="display:block; margin:6px 0 10px; color:var(--text-muted);">Version active : vérification…</small>
+                <button type="button" class="btn btn-next" id="btnForceUpdate" style="width:100%;">🔄 Forcer la mise à jour</button>
+                <small id="updateStatus" role="status" aria-live="polite" style="display:block; margin-top:8px; color:var(--text-muted);"></small>
+            </div>
 
             <button type="button" class="btn btn-prev" id="contrastBtn" onclick="vtbToggleContrast()" style="width:100%; margin-bottom:20px;">◐ Fort contraste (plein soleil)</button>
 
