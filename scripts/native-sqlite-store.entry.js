@@ -26,13 +26,6 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
       });
     }
   }
-  // Install synchronously before app.js runs: its first indexedDB.open waits for native initialization.
-  replaceIndexedDBOpen(function () {
-    const req = request();
-    bridgeReady.then(database => { req.result = database; fire(req.onsuccess, req); }).catch(error => { req.error = error; fire(req.onerror, req); });
-    return req;
-  });
-
   function toBase64(bytes) {
     let binary = '';
     const step = 0x8000;
@@ -349,6 +342,12 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
   }
 
   try {
+    // Install synchronously before the first await and before app.js calls indexedDB.open.
+    replaceIndexedDBOpen(function () {
+      const req = request();
+      bridgeReady.then(database => { req.result = database; fire(req.onsuccess, req); }).catch(error => { req.error = error; fire(req.onerror, req); });
+      return req;
+    });
     await openConnection();
     await migrateLegacyDatabase();
     const database = new VtbDatabase();
