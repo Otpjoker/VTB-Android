@@ -18,12 +18,20 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
   const fire = (handler, target) => { if (typeof handler === 'function') handler({ target, preventDefault() {} }); };
   let resolveBridge, rejectBridge;
   const bridgeReady = new Promise((resolve, reject) => { resolveBridge = resolve; rejectBridge = reject; });
+  function replaceIndexedDBOpen(openHandler) {
+    try { originalFactory.open = openHandler; } catch (_) {}
+    if (originalFactory.open !== openHandler) {
+      Object.defineProperty(Object.getPrototypeOf(originalFactory), 'open', {
+        configurable: true, writable: true, value: openHandler
+      });
+    }
+  }
   // Install synchronously before app.js runs: its first indexedDB.open waits for native initialization.
-  originalFactory.open = function () {
+  replaceIndexedDBOpen(function () {
     const req = request();
     bridgeReady.then(database => { req.result = database; fire(req.onsuccess, req); }).catch(error => { req.error = error; fire(req.onerror, req); });
     return req;
-  };
+  });
 
   function toBase64(bytes) {
     let binary = '';
