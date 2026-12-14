@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -35,6 +38,7 @@ jobs:
       - name: Prepare web app
         shell: bash
         run: |
+          set -euo pipefail
           test -f index.html || (echo "::error::index.html is missing from the repository root"; exit 1)
           for item in assets css data js vendor; do
             test -d "$item" || (echo "::error::Missing required folder: $item"; exit 1)
@@ -49,10 +53,21 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Build Android-only SQLite bridge
+        run: |
+          set -euo pipefail
+          npm run build:android-storage
+          test -s www/js/db/native-sqlite-store.js
+          sed -i '/<script defer src="js\/app.js"><\/script>/i\    <script defer src="js/db/native-sqlite-store.js"></script>' www/index.html
+          if [ -f www/service-worker.js ]; then
+            sed -i "/'\.\/js\/app.js',/i\  './js/db/native-sqlite-store.js'," www/service-worker.js
+          fi
+          grep -q 'js/db/native-sqlite-store.js' www/index.html
+
       - name: Generate Android project
         run: npx cap add android
 
-      - name: Sync web app
+      - name: Sync web app and native SQLite plugin
         run: npx cap sync android
 
       - name: Set Android app version
