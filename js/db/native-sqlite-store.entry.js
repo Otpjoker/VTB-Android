@@ -293,14 +293,21 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
         fire(req.onsuccess, req);
       };
       tx._enqueue(async () => {
-        const result = await connection.query('SELECT record_key, payload FROM vtb_records WHERE store_name = ? ORDER BY record_key', [this.name]);
-        rows = (result.values || []).filter(row => {
-          if (!range) return true;
-          const item = unpack(JSON.parse(row.payload));
-          const wanted = range.__vtbOnly !== undefined ? range.__vtbOnly : range.lower;
-          return item && item.inspectionId === wanted;
-        });
-        setTimeout(emit, 0);
+        try {
+          const result = await connection.query('SELECT record_key, payload FROM vtb_records WHERE store_name = ? ORDER BY record_key', [this.name]);
+          rows = (result.values || []).filter(row => {
+            if (!range) return true;
+            const item = unpack(JSON.parse(row.payload));
+            const wanted = range.__vtbOnly !== undefined ? range.__vtbOnly : range.lower;
+            return item && item.inspectionId === wanted;
+          });
+          setTimeout(emit, 0);
+        } catch (error) {
+          req.error = error;
+          fire(req.onerror, req);
+          tx._release();
+          throw error;
+        }
       }, null);
       return req;
     }
