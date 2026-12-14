@@ -46,3 +46,16 @@ Le workflow est aussi déclenché sur les pull requests vers `main`. Le bundle e
 ## Limites de validation
 
 La compilation CI valide l'intégration et le packaging natif, mais la migration réelle doit encore être vérifiée sur une tablette Android avec une copie de sauvegarde représentative. Ne pas supprimer l'ancienne base IndexedDB avant ce test réel.
+
+## Vérification sur la tablette existante
+
+Pour conserver les données locales, **installer l'APK release signé par-dessus l'application existante, sans désinstaller l'ancienne version**. L'APK debug est utile pour la compilation mais sa signature de développement ne permet généralement pas de remplacer une APK release signée avec le keystore de production.
+
+Après installation de la release signée :
+1. Ouvrir l'application et laisser le premier démarrage terminer la migration.
+2. Vérifier que les visites précédentes sont toujours listées.
+3. Ouvrir une visite et vérifier les photos, les annotations et les plans.
+4. Modifier un champ, revenir au tableau de bord, rouvrir la visite et vérifier la sauvegarde.
+5. Exporter une visite avec photos en JSON et vérifier que l'export se termine.
+
+Ne pas désinstaller l'application pendant ce test : Android supprimerait ses données locales, y compris la base IndexedDB source.
