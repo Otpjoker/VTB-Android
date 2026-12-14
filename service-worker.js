@@ -6,7 +6,7 @@
  * Si tu AJOUTES un fichier à l'appli (nouveau .js, .css, image...), ajoute-le aussi dans PRECACHE.
  * Si tu SUPPRIMES un fichier, retire-le aussi de PRECACHE (sinon l'installation échoue).
  */
-const VERSION = 'vtb-1.1.23';
+const VERSION = 'vtb-1.1.24';
 
 // Fichiers vitaux : si UN seul manque, l'installation échoue et l'ancienne version reste active.
 const PRECACHE = [
@@ -23,6 +23,13 @@ const PRECACHE = [
   './vendor/pdf.worker.min.js',
   './data/referentiel.json'
 ];
+
+// Permet à l’interface d’afficher la version réellement active du cache.
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'GET_VERSION' && event.source) {
+    event.source.postMessage({ type: 'VTB_VERSION', version: VERSION });
+  }
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
