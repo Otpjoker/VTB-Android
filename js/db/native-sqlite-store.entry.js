@@ -11,6 +11,8 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
   const originalOpen = originalFactory.open.bind(originalFactory);
   const sqlite = new SQLiteConnection(CapacitorSQLite);
   let connection;
+  // IndexedDB serializes overlapping transactions; keep the native SQLite connection serialized too.
+  let sqliteTransactionTail = Promise.resolve();
 
   const request = () => ({ result: undefined, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null });
   const fire = (handler, target) => { if (typeof handler === 'function') handler({ target, preventDefault() {} }); };
@@ -151,6 +153,8 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
       this._started = false;
       this._finished = false;
       this._failed = false;
+      this._lockPromise = null;
+      this._unlock = null;
     }
     objectStore(name) {
       if (!this.names.includes(name)) throw new Error('Object store hors transaction : ' + name);
@@ -158,7 +162,12 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
     }
     _enqueue(operation, req, callback) {
       this._pending++;
+      if (!this._lockPromise) {
+        this._lockPromise = sqliteTransactionTail;
+        sqliteTransactionTail = new Promise(resolve => { this._unlock = resolve; });
+      }
       this._tail = this._tail.then(async () => {
+        await this._lockPromise;
         if (this._failed) throw this.error || new Error('Transaction annulée');
         if (this.mode === 'readwrite' && !this._started) {
           await connection.beginTransaction();
@@ -201,6 +210,8 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
           this.error = error;
           fire(this.onerror, this);
           fire(this.onabort, this);
+        } finally {
+          if (this._unlock) { this._unlock(); this._unlock = null; }
         }
       }, 0);
     }
