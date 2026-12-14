@@ -46,6 +46,8 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
     return bytes;
   }
   async function pack(value) {
+    if (value === undefined) return { __vtb_type: 'Undefined' };
+    if (value instanceof Date) return { __vtb_type: 'Date', data: value.toISOString() };
     if (value instanceof Blob) return { __vtb_type: 'Blob', type: value.type, data: toBase64(new Uint8Array(await value.arrayBuffer())) };
     if (value instanceof ArrayBuffer) return { __vtb_type: 'ArrayBuffer', data: toBase64(new Uint8Array(value)) };
     if (ArrayBuffer.isView(value)) return { __vtb_type: 'TypedArray', name: value.constructor.name, data: toBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) };
@@ -60,6 +62,8 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
   function unpack(value) {
     if (Array.isArray(value)) return value.map(unpack);
     if (value && typeof value === 'object') {
+      if (value.__vtb_type === 'Undefined') return undefined;
+      if (value.__vtb_type === 'Date') return new Date(value.data);
       if (value.__vtb_type === 'Blob') return new Blob([fromBase64(value.data)], { type: value.type || '' });
       if (value.__vtb_type === 'ArrayBuffer') return fromBase64(value.data).buffer;
       if (value.__vtb_type === 'TypedArray') {
