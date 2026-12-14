@@ -129,23 +129,27 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
     });
 
     try {
-      const rows = [];
-      for (const storeName of STORES) {
-        const records = await readLegacyStore(legacyDb, storeName);
-        for (const record of records) {
-          if (!record || record.id == null) continue;
-          rows.push([storeName, keyOf(record.id), JSON.stringify(await pack(record))]);
-        }
-      }
       await connection.beginTransaction();
+      let expectedRows = 0;
       try {
-        for (const row of rows) {
-          await connection.run('INSERT OR REPLACE INTO vtb_records (store_name, record_key, payload) VALUES (?, ?, ?)', row, false);
+        // Serialize and insert one record at a time: photos stay as Blob objects in memory
+        // until each one is written, instead of accumulating every base64 payload at once.
+        for (const storeName of STORES) {
+          const records = await readLegacyStore(legacyDb, storeName);
+          for (const record of records) {
+            if (!record || record.id == null) continue;
+            const payload = JSON.stringify(await pack(record));
+            await connection.run(
+              'INSERT OR REPLACE INTO vtb_records (store_name, record_key, payload) VALUES (?, ?, ?)',
+              [storeName, keyOf(record.id), payload], false
+            );
+            expectedRows++;
+          }
         }
         const check = await connection.query('SELECT COUNT(*) AS total FROM vtb_records');
         const total = Number(check.values?.[0]?.total || 0);
-        if (total !== rows.length) throw new Error('Vérification de migration invalide : nombre d’enregistrements différent.');
-        await connection.run('INSERT OR REPLACE INTO vtb_meta (meta_key, meta_value) VALUES (?, ?)', ['legacy_migration_v1', JSON.stringify({ migratedAt: Date.now(), records: rows.length })], false);
+        if (total !== expectedRows) throw new Error('Vérification de migration invalide : nombre d’enregistrements différent.');
+        await connection.run('INSERT OR REPLACE INTO vtb_meta (meta_key, meta_value) VALUES (?, ?)', ['legacy_migration_v1', JSON.stringify({ migratedAt: Date.now(), records: expectedRows })], false);
         await connection.commitTransaction();
       } catch (error) {
         await connection.rollbackTransaction().catch(() => {});
