@@ -230,6 +230,7 @@ import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
           }
         } catch (error) {
           this.error = error;
+          if (this._started) await connection.rollbackTransaction().catch(() => {});
           fire(this.onerror, this);
           fire(this.onabort, this);
         } finally {
