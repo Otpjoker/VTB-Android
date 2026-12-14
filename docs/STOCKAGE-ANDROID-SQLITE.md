@@ -4,7 +4,7 @@
 
 - **GitHub Pages / PWA** : le code source, l'index, le service worker et le stockage IndexedDB restent ceux de la branche `main`.
 - **APK Android** : le workflow injecte un bundle SQLite uniquement dans le dossier généré `www/`. Il intercepte l'API IndexedDB utilisée par l'application et persiste les données dans la base SQLite native Capacitor.
-- Le bridge est chargé avant `app.js` et bloque l'ouverture de la base applicative jusqu'à la fin de l'initialisation et de la migration.
+- Le bridge source est rangé dans `scripts/` et n'est pas copié dans les ressources web. Le bundle final est généré uniquement dans `www/`. Le bridge est chargé avant `app.js` et bloque l'ouverture de la base applicative jusqu'à la fin de l'initialisation et de la migration.
 
 ## Données conservées
 
