@@ -14,6 +14,7 @@ const PRECACHE = [
   './index.html',
   './manifest.json',
   './css/app.css',
+  './js/db/indexeddb-store.js',
   './js/app.js',
   './js/sw-register.js',
   './vendor/exceljs.min.js',
