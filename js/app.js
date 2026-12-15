@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.24';
+        const VTB_VERSION = '1.1.25';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -3737,6 +3737,55 @@
             setTimeout(() => URL.revokeObjectURL(url), 5000);
         }
 
+        // Nommage stable des fichiers et identifiant métier de visite.
+        function cleanExportName(value) {
+            return String(value || 'visite').normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9_-]+/gi, '_')
+                .replace(/^_+|_+$/g, '') || 'visite';
+        }
+        function exportDateToken(value) {
+            const raw = String(value || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+            const fr = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            if (fr) return fr[3] + '-' + fr[2] + '-' + fr[1];
+            const parsed = raw ? new Date(raw) : new Date();
+            return Number.isNaN(parsed.getTime()) ? new Date().toISOString().slice(0, 10) : parsed.toISOString().slice(0, 10);
+        }
+        function persistInspectionRecord(data) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('formData', 'readwrite');
+                tx.objectStore('formData').put(data);
+                tx.oncomplete = resolve;
+                tx.onerror = tx.onabort = () => reject(tx.error || new Error('Enregistrement de la visite impossible'));
+            });
+        }
+        async function nextVisitCode(data) {
+            const year = exportDateToken(data.fields && data.fields.date_visite).slice(0, 4);
+            const key = 'vtb_visit_sequence_' + year;
+            let max = 0;
+            try { max = Number(localStorage.getItem(key) || 0) || 0; } catch (e) {}
+            const records = await new Promise((resolve, reject) => {
+                const req = db.transaction('formData', 'readonly').objectStore('formData').getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error || new Error('Lecture des visites impossible'));
+            });
+            const prefix = 'VTB-' + year + '-';
+            records.forEach(record => {
+                const code = String(record && record.visitCode || '');
+                if (code.startsWith(prefix)) max = Math.max(max, Number(code.slice(prefix.length)) || 0);
+            });
+            const next = max + 1;
+            try { localStorage.setItem(key, String(next)); } catch (e) {}
+            return prefix + String(next).padStart(3, '0');
+        }
+        async function ensureVisitCode(data) {
+            if (/^VTB-\d{4}-\d{3,}$/.test(String(data.visitCode || ''))) return data.visitCode;
+            data.visitCode = await nextVisitCode(data);
+            await persistInspectionRecord(data);
+            return data.visitCode;
+        }
+
         // withPhotos=false : export "léger" (comparaison, SI-VTB) — sans aucune image.
         // withPhotos=true  : export "complet" (sauvegarde/restauration) — photos et plans en base64.
         async function exportInspectionJSON(id, withPhotos) {
@@ -3780,8 +3829,12 @@
                 }
             }
 
-            const safeName = (data.fields.etablissement || "visite").replace(/[^a-z0-9_-]+/gi, "_");
-            await shareOrDownloadJSON(out, `VTB_${safeName}_${withPhotos ? "sauvegarde" : "export"}.json`, id, withPhotos);
+            const visitCode = await ensureVisitCode(data);
+            out.visitCode = visitCode;
+            if (data.preparationId) out.preparationId = data.preparationId;
+            const safeName = cleanExportName(data.fields.etablissement);
+            const dateToken = exportDateToken(data.fields.date_visite);
+            await shareOrDownloadJSON(out, visitCode + '_' + safeName + '_' + dateToken + '.json', id, withPhotos);
         }
 
         // PRÉPARATION D'UNE VISITE = Infos générales (étape 1, préconisations comprises) + plans + arborescence
@@ -3806,14 +3859,19 @@
                 const blob = await getPhotoBlob(p.imageId);
                 if (blob) photos[p.imageId] = await blobToBase64(blob);
             }
+            const preparationId = data.preparationId || ('prep_' + data.id);
+            if (!data.preparationId) {
+                data.preparationId = preparationId;
+                await persistInspectionRecord(data);
+            }
             const out = {
                 schemaVersion: EXPORT_SCHEMA_VERSION, exportType: "prep", exportedAt: new Date().toISOString(),
-                inspectionId: data.id, fields, tree: data.tree || defaultTree(), nodeData: {}, photoAnnotations: {},
+                preparationId, inspectionId: data.id, fields, tree: data.tree || defaultTree(), nodeData: {}, photoAnnotations: {},
                 journal: [], globalFiches: [], plans, photos
             };
-            const clean = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/gi, "_").replace(/^_+|_+$/g, "");
-            const parts = ["VTB", "PREPARATION", clean(fields.etablissement) || "visite", clean(fields.element_bati_lib), clean(fields.date_visite)].filter(Boolean);
-            downloadJSON(out, parts.join("_") + ".json");
+            const safeName = cleanExportName(fields.etablissement);
+            const dateToken = exportDateToken(fields.date_visite);
+            downloadJSON(out, 'VTBpreparation_' + safeName + '_' + dateToken + '.json');
             showToast("Préparation exportée.", "success");
         }
 
@@ -3866,7 +3924,7 @@
             });
 
             const tx = db.transaction("formData", "readwrite");
-            tx.objectStore("formData").put({ id: newId, fields: raw.fields || {}, tree: raw.tree || defaultTree(), nodeData, plans, photoAnnotations, journal: raw.journal || [], globalFiches: (raw.globalFiches || []).map(g => Object.assign({}, g, { photos: (g.photos || []).map(remap).filter(Boolean) })), timestamp: Date.now() });
+            tx.objectStore("formData").put({ id: newId, preparationId: raw.preparationId || null, fields: raw.fields || {}, tree: raw.tree || defaultTree(), nodeData, plans, photoAnnotations, journal: raw.journal || [], globalFiches: (raw.globalFiches || []).map(g => Object.assign({}, g, { photos: (g.photos || []).map(remap).filter(Boolean) })), timestamp: Date.now() });
             tx.oncomplete = () => { showToast(isPrep ? "Préparation importée : nouvelle visite créée." : "Visite importée.", "success"); loadDashboard(); };
             tx.onerror = () => showToast("Échec de l'import.", "error");
         }
