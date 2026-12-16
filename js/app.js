@@ -2441,6 +2441,21 @@
         }
 
         // --- Gestion des plans (liste, import, suppression) ---
+        function ensurePlanStatusLegend() {
+            const toolbar = document.getElementById('planToolbar');
+            const canvasWrap = toolbar && toolbar.querySelector('.plan-canvas-wrap');
+            if (!toolbar || !canvasWrap) return;
+            let legend = document.getElementById('gvPlanLegend');
+            if (!legend) {
+                legend = document.createElement('details');
+                legend.id = 'gvPlanLegend';
+                legend.innerHTML = '<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> À voir</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';
+            }
+            if (legend.parentNode !== toolbar || legend.previousElementSibling !== canvasWrap) {
+                canvasWrap.insertAdjacentElement('afterend', legend);
+            }
+        }
+
         function renderPlansUI() {
             if (!window.__planKeep) window.__planKeep = planViewSnapshot();
             const sel = document.getElementById('planSelect');
@@ -2463,6 +2478,7 @@
             }
             toolbar.style.display = 'block';
             emptyMsg.style.display = 'none';
+            ensurePlanStatusLegend();
             if (currentPlanIndex < 0 || currentPlanIndex >= plansData.length) currentPlanIndex = 0;
             sel.value = currentPlanIndex;
             if (!planCanvas) initPlanCanvasEvents();
@@ -3644,7 +3660,7 @@
                 ctx.font = `bold ${(14 + (a.width || 3) * 2) / scale}px Segoe UI`;
                 ctx.fillText(a.text, a.x, a.y);
             } else if (a.type === 'marker') {
-                const visitStyle = (ctx === planCtx && typeof gv !== 'undefined' && document.getElementById('gvOverlay')?.classList.contains('open') && a.markerKind === 'room' && a.nodeId) ? gv.planMarkerState(a) : null;
+                const visitStyle = (ctx === planCtx && typeof gv !== 'undefined' && gv && typeof gv.planMarkerState === 'function' && a.markerKind === 'room' && a.nodeId) ? gv.planMarkerState(a) : null;
                 if (visitStyle) { ctx.fillStyle = visitStyle.color; ctx.strokeStyle = '#fff'; }
                 const r = 14 / scale;
                 ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, Math.PI * 2); ctx.fill();
@@ -3962,18 +3978,41 @@
         // critère (nodeData[nodeId].critPhotos[critName]) directement depuis le plan. C'est la même
         // réserve de photos que celle affichée dans la fiche du local : ajouter une photo ici ou
         // depuis la fiche revient au même.
+        function annotationNodeGroup(nodeId) {
+            let found = null;
+            function walk(node, root, level) {
+                if (!node || found) return;
+                const nextRoot = ['eb', 'ae'].includes(node.type) ? node : root;
+                const nextLevel = ['etage', 'cave'].includes(node.type) ? node : level;
+                if (node.id === nodeId) { found = { root: nextRoot, level: nextLevel }; return; }
+                (node.children || []).forEach(child => walk(child, nextRoot, nextLevel));
+            }
+            if (structureTree) walk(structureTree, null, null);
+            const root = found && found.root, level = found && found.level;
+            if (root && root.type === 'ae') return { key: root.id, title: '🌳 ' + root.label };
+            if (root) return { key: root.id + '::' + (level ? level.id : 'none'), title: root.label + ' · ' + (level ? level.label : 'Niveau non défini') };
+            return { key: 'other', title: 'Autres repères' };
+        }
+
         function renderAnnotationList() {
             const container = document.getElementById('planAnnotationList');
             if (!container) return;
             const plan = plansData[currentPlanIndex];
             if (!plan) { container.innerHTML = ''; return; }
             const obs = collectAllObservations();
-            const markers = plan.annotations.filter(a => a.type === 'marker');
+            const markers = (plan.annotations || []).filter(a => a.type === 'marker');
             if (markers.length === 0) {
                 container.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">Aucun marqueur sur ce plan.</p>';
                 return;
             }
-            container.innerHTML = markers.map(a => {
+            const groups = new Map();
+            markers.forEach(a => {
+                const roomMarker = a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel);
+                const group = roomMarker ? annotationNodeGroup(a.nodeId) : { key: 'other', title: 'Autres repères' };
+                if (!groups.has(group.key)) groups.set(group.key, { title: group.title, items: [] });
+                groups.get(group.key).items.push(a);
+            });
+            const renderMarker = a => {
                 if (a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel)) {
                     const room = a.nodeId && findNode(a.nodeId);
                     const roomName = room ? room.label : (a.roomLabel || 'Local supprimé');
@@ -4000,7 +4039,7 @@
                         onchange="setAnnotLinkManual('${a.id}', this.value)">`;
                 const photoGalleryHtml = structKey ? `<div class="plan-annot-photos" id="annotPhotos_${a.id}" data-node="${escapeHtml(a.nodeId)}" data-crit="${escapeHtml(a.critName)}"></div>
                     <label class="btn" style="padding:6px 10px; flex:none; cursor:pointer;">&#128247;
-                        <input type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="handleAnnotPhoto('${a.id}', this)">
+                        <input type="file" accept="image/*" capture="environment" multiple style="display:none;" onchange="handleAnnotPhoto('${a.id}', this)">
                     </label>` : '';
                 return `<div class="plan-annot-row" style="flex-wrap:wrap;">
                     <span class="plan-annot-badge" style="background:${a.color || 'var(--primary-color)'}">${a.num}</span>
@@ -4009,7 +4048,10 @@
                     ${photoGalleryHtml}
                     <button type="button" class="btn" style="padding:6px 10px; background:var(--danger-color); color:var(--surface); flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button>
                 </div>`;
-            }).join('');
+            };
+            container.innerHTML = Array.from(groups.values()).map(group =>
+                `<section class="plan-annot-group"><h4>${escapeHtml(group.title)}</h4><div class="plan-annot-group-items">${group.items.map(renderMarker).join('')}</div></section>`
+            ).join('');
             markers.forEach(a => { if (a.nodeId && a.critName) renderAnnotPhotoGallery(a); });
         }
 
@@ -5423,8 +5465,25 @@ const gv = (function () {
         if (globalFiches.some(g => (g.nodes || []).includes(n.id))) return '🔁';
         return done(n) ? '✔' : '⚪';
     }
-    function nextTodo(lv, fromId) { // prochain local non traité (cyclique), null si tout est vu
-        const l = items(lv), i = Math.max(0, l.findIndex(n => n.id === fromId));
+    function nextTodo(lv, fromId) { // prochain local non traité : proximité sur le plan, ordre de l'arbre en secours
+        const l = items(lv);
+        const plan = plansData[currentPlanIndex];
+        const markers = plan && (plan.annotations || []).filter(a => a.type === 'marker' && a.markerKind === 'room' && a.nodeId);
+        const origin = markers && markers.find(a => a.nodeId === fromId);
+        if (origin) {
+            const candidates = l.filter(n => n.id !== fromId && !done(n))
+                .map(n => ({ node: n, marker: markers.find(a => a.nodeId === n.id) }))
+                .filter(x => x.marker);
+            if (candidates.length) {
+                candidates.sort((a, b) => {
+                    const da = Math.hypot(a.marker.x - origin.x, a.marker.y - origin.y);
+                    const db = Math.hypot(b.marker.x - origin.x, b.marker.y - origin.y);
+                    return da - db;
+                });
+                return candidates[0].node.id;
+            }
+        }
+        const i = Math.max(0, l.findIndex(n => n.id === fromId));
         for (let k = 1; k <= l.length; k++) { const n = l[(i + k) % l.length]; if (!done(n)) return n.id; }
         return null;
     }
@@ -5654,15 +5713,13 @@ const gv = (function () {
     // on le déplace dans la visite guidée puis on le remet, donc mêmes données et mêmes fonctions.
     function plansBack() {
         const panel = $('planPanel'), step2 = $('step-2');
-        const legend = $('gvPlanLegend'); if (legend) legend.remove();
         if (panel && step2 && panel.parentNode !== step2) step2.insertBefore(panel, step2.querySelector('.nav-buttons'));
     }
     let _tapBound = false;
     function plansMount() {
         const panel = $('planPanel'); if (!panel) return;
         $('gvFootHost').appendChild(panel);
-        let legend=$('gvPlanLegend'); if(!legend){legend=document.createElement('details');legend.id='gvPlanLegend';legend.innerHTML='<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> À voir</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';}
-        $('gvFootHost').appendChild(legend);
+        ensurePlanStatusLegend();
         $('gvFoot').classList.add('edit');
         plansBtn(); // aucun basculement consultation/édition dans la visite guidée
         if (typeof setPlanTool === 'function') setPlanTool('pan'); // plan directement manipulable
