@@ -5663,12 +5663,12 @@ const gv = (function () {
         $('gvFootHost').appendChild(panel);
         let legend=$('gvPlanLegend'); if(!legend){legend=document.createElement('details');legend.id='gvPlanLegend';legend.innerHTML='<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> À voir</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';}
         $('gvFootHost').appendChild(legend);
-        $('gvFoot').classList.remove('edit'); plansBtn();
+        $('gvFoot').classList.add('edit');
         if (typeof setPlanTool === 'function') setPlanTool('pan'); // aperçu : on déplace / on zoome seulement
         if (!_tapBound) { // Un tap sur un repère sélectionne le local ; pan/zoom reste natif au canvas.
             _tapBound = true;
             const wrap = panel.querySelector('.plan-canvas-wrap');
-            const isPreview = () => panel.parentNode === $('gvFootHost') && !$('gvFoot').classList.contains('edit') && planTool === 'pan';
+            const isPreview = () => panel.parentNode === $('gvFootHost') && planTool === 'pan';
             let t0 = null, multi = false;
             wrap.addEventListener('pointerdown', e => { if (!isPreview()) return; if (t0 && t0.id !== e.pointerId) multi = true; else if (!t0) { t0 = { id:e.pointerId, x:e.clientX, y:e.clientY }; multi = false; } });
             wrap.addEventListener('pointermove', e => { if (t0 && t0.id === e.pointerId && Math.hypot(e.clientX-t0.x,e.clientY-t0.y)>10) multi = true; });
@@ -5683,8 +5683,8 @@ const gv = (function () {
         setTimeout(renderPlansUI, 50);
     }
     function plansBtn() {
-        const e = $('gvFoot').classList.contains('edit');
-        $('gvPlansBtn').innerHTML = e ? '&#10003; Terminé' : '&#9998; Modifier';
+        const btn = $('gvPlansBtn');
+        if (btn) btn.remove();
     }
 
     return {
@@ -5703,9 +5703,9 @@ const gv = (function () {
         syncPlanToNode(nodeId) { const node=findNode(nodeId); if(!node)return; let owner=null,level=null; for(const root of planRootNodes()){if(root.id===node.id||(function has(n){return(n.children||[]).some(c=>c.id===node.id||has(c));})(root)){owner=root;level=root.type==='ae'?null:planLevelNodes(root).find(l=>l.id===S.niv)||null;break;}} if(!owner)return; const matchesCurrent=(()=>{const current=plansData[currentPlanIndex];if(!current)return false;ensurePlanContext(current);return current.ctx&&current.ctx.ebId===owner.id&&(owner.type==='ae'||current.ctx.niveauId===(level&&level.id));})(); const idx=matchesCurrent?currentPlanIndex:plansData.findIndex(p=>{ensurePlanContext(p);return p.ctx&&p.ctx.ebId===owner.id&&(owner.type==='ae'||p.ctx.niveauId===(level&&level.id));}); if(idx<0)return; plansData[idx].ctx={ebId:owner.id,niveauId:level?level.id:null}; window.__gvFocusNodeId=nodeId; if(idx!==currentPlanIndex){currentPlanIndex=idx;const sel=$('planSelect');if(sel)sel.value=String(idx);loadPlanCanvas();renderAnnotationList();renderPlanContextBar();}else{redrawPlan();} },
         plansEdit() {
             window.__planKeep = planViewSnapshot();
-            const f = $('gvFoot'), edit = f.classList.toggle('edit');
-            plansBtn();
-            if (!edit) { saveDataDebounced(true); if (typeof setPlanTool === 'function') setPlanTool('pan'); }
+            const f = $('gvFoot');
+            if (f) f.classList.add('edit');
+            saveDataDebounced(true);
             setTimeout(renderPlansUI, 50);
         },
         showPlan() { S.planVisible = !S.planVisible; render(); if (S.planVisible) { try { planResetView(); } catch (e) {} } },
