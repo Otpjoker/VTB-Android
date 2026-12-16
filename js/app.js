@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.26';
+        const VTB_VERSION = '1.1.27';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -2602,7 +2602,12 @@
             const plan = plansData[currentPlanIndex];
             if (!plan || !planImageEl || !planImageEl.naturalWidth || !planImageEl.naturalHeight) return;
             ensurePlanContext(plan);
-            let parent = findNode((plan.ctx && (plan.ctx.niveauId || plan.ctx.ebId)) || null);
+            // En visite guidée, le niveau de visite est la source de vérité.
+            // Le contexte du plan peut avoir été changé pendant l'édition : ne pas créer
+            // le local dans un autre étage, sinon il disparaît du décompte du niveau courant.
+            const guidedVisitOpen = !!document.getElementById('gvOverlay')?.classList.contains('open');
+            const visitLevelId = guidedVisitOpen && typeof gv !== 'undefined' && gv.currentLevelId ? gv.currentLevelId() : null;
+            let parent = (visitLevelId && findNode(visitLevelId)) || findNode((plan.ctx && (plan.ctx.niveauId || plan.ctx.ebId)) || null);
             if (!parent || (parent.type !== 'ae' && !['etage', 'cave'].includes(parent.type))) {
                 parent = await choosePlanContextForTap(plan);
                 if (!parent) return;
@@ -2616,6 +2621,18 @@
                 horizontal: { type: 'zone', prefix: 'Circulation horizontale', color: '#0D9488' },
                 vertical: { type: 'escalier', prefix: 'Circulation verticale', color: '#7C3AED' }
             };
+            // Aligner le contexte de ce plan sur le niveau réellement visité.
+            if (visitLevelId && parent.id === visitLevelId) {
+                let owner = null;
+                for (const root of planRootNodes()) {
+                    if (root.id === parent.id || (function has(n) { return (n.children || []).some(c => c.id === parent.id || has(c)); })(root)) { owner = root; break; }
+                }
+                if (owner) {
+                    plan.ctx = { ebId: owner.id, niveauId: owner.type === 'ae' ? null : parent.id };
+                    saveDataDebounced(true);
+                    renderPlanContextBar();
+                }
+            }
             const def = definitions[kind] || definitions.local;
             const number = countChildrenWithPrefix(parent, def.prefix) + 1;
             const nodeId = newNodeId(), annotationId = 'a' + Date.now() + Math.floor(Math.random() * 1000);
@@ -2640,6 +2657,9 @@
                 window.setTimeout(() => { if (fb && lastPlanLocalCreation && lastPlanLocalCreation.nodeId === nodeId) fb.style.display = 'none'; }, 4000);
             }
             showToast(label + ' créé.');
+            // Le local est immédiatement sélectionné dans la visite, donc le repère
+            // et les compteurs affichent tout de suite le nouvel élément à inspecter.
+            if (guidedVisitOpen && typeof gv !== 'undefined' && gv.planLocalCreated) gv.planLocalCreated(nodeId, parent.id);
         }
 
         // Import d'un plan : image, ou PDF (chaque page est rendue en image via PDF.js, 10 pages max).
@@ -5541,6 +5561,15 @@ const gv = (function () {
     }
 
     return {
+        currentLevelId() { return S.niv; },
+        planLocalCreated(nodeId, parentId) {
+            if (!$('gvOverlay').classList.contains('open') || !S.niv || S.niv !== parentId || !findNode(nodeId)) return;
+            S.loc = nodeId;
+            S.screen = 'local';
+            persist();
+            render(true);
+            this.syncPlanToNode(nodeId);
+        },
         pickPlanAt(x,y) { const p=plansData[currentPlanIndex]; if(!p)return; const hit=hitTestAnnotation(x,y), a=(p.annotations||[]).find(m=>m.id===hit&&m.type==='marker'&&m.markerKind==='room'&&m.nodeId); if(a&&findNode(a.nodeId))this.pickLoc(a.nodeId); },
         planMarkerState(a) { const n=a&&findNode(a.nodeId); if(!n)return{color:'#94A3B8',label:a&&a.roomLabel||'Local'}; const f=((nodeData[n.id]||{}).fields)||{},g=nodeGravity(n),inaccessible=!!f.visite_inaccessible; const color=inaccessible?'#CBD5E1':g==='red'?'#DC2626':g==='orange'?'#F59E0B':f.visite_ras?'#16A34A':done(n)?'#16A34A':'#94A3B8'; return{color,inaccessible,current:n.id===S.loc,label:n.label}; },
         centerPlanNode(nodeId) { const p=plansData[currentPlanIndex],canvas=$('planCanvas'); if(!p||!canvas||!planImageEl||!planImageEl.naturalWidth)return; const a=(p.annotations||[]).find(m=>m.type==='marker'&&m.markerKind==='room'&&m.nodeId===nodeId); if(!a)return; resizePlanCanvasToContainer(); const w=canvas.width/planDpr(),h=canvas.height/planDpr(); planView.offsetX=w/2-a.x*planView.scale; planView.offsetY=h/2-a.y*planView.scale; redrawPlan(); },
