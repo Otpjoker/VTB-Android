@@ -2908,7 +2908,7 @@
             if (planTool === 'pan') { planDragStart = { px, py, ox: planView.offsetX, oy: planView.offsetY }; return; }
             // Marqueur / texte / suppression : l'action part au RELÂCHEMENT d'un simple toucher (pas d'un glissement
             // ni d'un pincement) ; un glissement à un doigt déplace le plan.
-            if (['delete', 'marker', 'room', 'text', 'trk'].includes(planTool)) {
+            if (['delete', 'marker', 'room', 'circulationH', 'circulationV', 'text', 'trk'].includes(planTool)) {
                 const roomHit = planTool === 'room' ? (plansData[currentPlanIndex].annotations || []).find(a => a.id === hitTestAnnotation(world.x, world.y) && a.type === 'marker' && a.markerKind === 'room') : null;
                 planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w, roomHitId: roomHit && roomHit.id };
                 if (roomHit) {
