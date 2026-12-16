@@ -728,13 +728,15 @@
     function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
         function bilanStats() {
             const lv = collectSurveyNodes();
-            const r = { total: 0, vus: 0, ras: 0, an: 0, inacc: 0, nobs: 0 };
+            const r = { total: 0, vus: 0, ras: 0, an: 0, inacc: 0, nobs: 0, nonVisite: 0, nonRenseigne: 0 };
             lv.forEach(L => (function walk(n) {
                 r.total++; const f = ((nodeData[n.id] || {}).fields) || {};
-                if (f.visite_inaccessible) { r.inacc++; r.vus++; if (/non observable/i.test(f.visite_inaccessible_motif || '')) r.nobs++; }
+                if (f.visite_non_visite) r.nonVisite++;
+                else if (f.visite_inaccessible) { r.inacc++; r.nobs++; r.vus++; }
                 else if (nodeGravity(n)) { r.an++; r.vus++; }
                 else if (f.visite_ras) { r.ras++; r.vus++; }
                 else if (nodeHasData(n.id)) r.vus++;
+                else r.nonRenseigne++;
                 (n.children || []).forEach(c => { if (!LEVELS.includes(c.type)) walk(c); });
             })(L));
             return r;
@@ -749,10 +751,11 @@
                 return cp && Array.isArray(cp[i.critName]) ? cp[i.critName].length : 0;
             };
             // Ne lister que les locaux terminaux sans saisie : les parents avec sous-locaux ne sont pas des oublis.
-            const notSeen = [], inacc = [];
+            const notSeen = [], inacc = [], nonVisited = [];
             collectSurveyNodes().forEach(L => (function walk(n, path) {
                 const f = ((nodeData[n.id] || {}).fields) || {}, name = path.concat(n.label).join(' > ');
-                if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
+                if (f.visite_non_visite) nonVisited.push(name);
+                else if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
                 else if (!(n.children || []).length && !nodeGravity(n) && !f.visite_ras && !nodeHasData(n.id)) notSeen.push(name);
                 (n.children || []).forEach(c => { if (!LEVELS.includes(c.type)) walk(c, path.concat(n.label)); });
             })(L, []));
@@ -769,7 +772,8 @@
             if (noDelai.length) warns.push(vtbCountLabel(noDelai.length, 'désordre', 'désordres') + ' sans délai d’intervention');
             if (noCrit.length) warns.push(vtbCountLabel(noCrit.length, 'désordre', 'désordres') + ' sans importance précisée');
             if (noPhoto.length) warns.push(vtbCountLabel(noPhoto.length, 'désordre non satisfaisant', 'désordres non satisfaisants') + ' sans photo');
-            if (notSeen.length) warns.push(vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' sans aucune saisie');
+            if (nonVisited.length) warns.push(vtbCountLabel(nonVisited.length, 'local', 'locaux') + ' explicitement non visité(s)');
+            if (notSeen.length) warns.push(vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' non renseigné(s)');
             const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
             const nbFg = (globalFiches || []).length;
             const verdict = !all.length ? 'Aucun désordre relevé pour le moment.'
@@ -784,7 +788,8 @@
                 + tile('crit', urgent.length, vtbCountLabel(urgent.length, 'mesure conservatoire / urgence', 'mesures conservatoires / urgences'), urgent)
                 + tile('plan', travaux.length, 'travaux à programmer', travaux)
                 + tile('na', inacc.length, vtbCountLabel(inacc.length, 'zone non observable / inaccessible', 'zones non observables / inaccessibles'), inacc, txt)
-                + tile('na', notSeen.length, vtbCountLabel(notSeen.length, 'local sans saisie', 'locaux sans saisie'), notSeen, txt)
+                + tile('na', nonVisited.length, vtbCountLabel(nonVisited.length, 'local non visité', 'locaux non visités'), nonVisited, txt)
+                + tile('na', notSeen.length, vtbCountLabel(notSeen.length, 'local non renseigné', 'locaux non renseignés'), notSeen, txt)
                 + '</div>'
                 + (warns.length ? '<div class="bilan-todo"><b>Points à vérifier avant clôture</b><ul>' + warns.map(txt).join('') + '</ul><small>Ces points sont des aides au contrôle et ne bloquent pas la clôture.</small></div>' : '<div class="bilan-todo ok"><b>Visite prête à être clôturée.</b><small>Aucun point de contrôle manquant détecté.</small></div>')
                 + '<small>' + vtbCountLabel((plansData || []).length, 'plan', 'plans') + ', ' + vtbCountLabel(nbMark, 'marqueur', 'marqueurs') + ', ' + vtbCountLabel(nbFg, 'fiche globale', 'fiches globales') + '.</small></div>';
@@ -2449,7 +2454,7 @@
             if (!legend) {
                 legend = document.createElement('details');
                 legend.id = 'gvPlanLegend';
-                legend.innerHTML = '<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> À voir</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';
+                legend.innerHTML = '<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> Non renseigné</span><span class="gv-leg nonvisit"><i></i> Non visité</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';
             }
             if (legend.parentNode !== toolbar || legend.previousElementSibling !== canvasWrap) {
                 canvasWrap.insertAdjacentElement('afterend', legend);
@@ -5452,7 +5457,8 @@ const gv = (function () {
         }
         return (path ? path + ' › ' : '') + n.label;
     };
-    const done = n => nodeHasData(n.id);
+    const visitState = n => { const f=((nodeData[n.id]||{}).fields)||{}; if(f.visite_non_visite)return 'non_visite'; if(f.visite_inaccessible)return 'non_observable'; const g=nodeGravity(n); if(g==='red')return 'red'; if(g==='orange')return 'orange'; if(f.visite_ras)return 'ras'; return nodeHasData(n.id)?'renseigne':'non_renseigne'; };
+    const done = n => !['non_renseigne'].includes(visitState(n));
     function refresh() { _gravCache = new Map(); saveData(); renderTree(); }
     function nd(id) { return nodeData[id] || (nodeData[id] = { fields: {}, photos: [] }); }
     function status(n) {
@@ -5460,6 +5466,7 @@ const gv = (function () {
         if (g === 'red') return '🔴';
         if (g === 'orange') return '🟠';
         const f = ((nodeData[n.id] || {}).fields) || {};
+        if (f.visite_non_visite) return '⏭️';
         if (f.visite_inaccessible) return '🚫';
         if (f.visite_ras) return '✅';
         if (globalFiches.some(g => (g.nodes || []).includes(n.id))) return '🔁';
@@ -5649,7 +5656,8 @@ const gv = (function () {
         if (l.every(done)) h += '<p class="gv-all-done">✅ Tous les éléments de ce niveau ont été renseignés.</p>';
         const dis = S.loc ? '' : 'disabled';
         h += `<button type="button" class="gv-btn gv-ok" ${dis} onclick="gv.ras()">✔ Aucun désordre significatif (RAS)</button>`;
-        h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Local inaccessible / non visité</button>`;
+        h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Non observable / inaccessible</button>`;
+        h += `<button type="button" class="gv-btn gv-dark" ${dis} onclick="gv.notVisited()">⏭️ Non visité</button>`;
         h += `<div class="gv-split">` + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>` + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷` + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label></div>`;
         h += globalBtn();
         h += editLink;
@@ -5756,7 +5764,7 @@ const gv = (function () {
             this.syncPlanToNode(nodeId);
         },
         pickPlanAt(x,y) { const p=plansData[currentPlanIndex]; if(!p)return; const hit=hitTestAnnotation(x,y), a=(p.annotations||[]).find(m=>m.id===hit&&m.type==='marker'&&m.markerKind==='room'&&m.nodeId); if(a&&findNode(a.nodeId))this.pickLoc(a.nodeId); },
-        planMarkerState(a) { const n=a&&findNode(a.nodeId); if(!n)return{color:'#94A3B8',label:a&&a.roomLabel||'Local'}; const f=((nodeData[n.id]||{}).fields)||{},g=nodeGravity(n),inaccessible=!!f.visite_inaccessible; const color=inaccessible?'#CBD5E1':g==='red'?'#DC2626':g==='orange'?'#F59E0B':f.visite_ras?'#16A34A':done(n)?'#16A34A':'#94A3B8'; return{color,inaccessible,current:n.id===S.loc,label:n.label}; },
+        planMarkerState(a) { const n=a&&findNode(a.nodeId); if(!n)return{color:'#94A3B8',label:a&&a.roomLabel||'Local'}; const f=((nodeData[n.id]||{}).fields)||{},g=nodeGravity(n),inaccessible=!!f.visite_inaccessible,nonVisited=!!f.visite_non_visite; const color=inaccessible?'#CBD5E1':nonVisited?'#64748B':g==='red'?'#DC2626':g==='orange'?'#F59E0B':f.visite_ras?'#16A34A':done(n)?'#16A34A':'#94A3B8'; return{color,inaccessible,current:n.id===S.loc,label:n.label}; },
         centerPlanNode(nodeId) { const p=plansData[currentPlanIndex],canvas=$('planCanvas'); if(!p||!canvas||!planImageEl||!planImageEl.naturalWidth)return; const a=(p.annotations||[]).find(m=>m.type==='marker'&&m.markerKind==='room'&&m.nodeId===nodeId); if(!a)return; resizePlanCanvasToContainer(); const w=canvas.width/planDpr(),h=canvas.height/planDpr(); planView.offsetX=w/2-a.x*planView.scale; planView.offsetY=h/2-a.y*planView.scale; redrawPlan(); },
         syncPlanToNode(nodeId) { const node=findNode(nodeId); if(!node)return; let owner=null,level=null; for(const root of planRootNodes()){if(root.id===node.id||(function has(n){return(n.children||[]).some(c=>c.id===node.id||has(c));})(root)){owner=root;level=root.type==='ae'?null:planLevelNodes(root).find(l=>l.id===S.niv)||null;break;}} if(!owner)return; const matchesCurrent=(()=>{const current=plansData[currentPlanIndex];if(!current)return false;ensurePlanContext(current);return current.ctx&&current.ctx.ebId===owner.id&&(owner.type==='ae'||current.ctx.niveauId===(level&&level.id));})(); const idx=matchesCurrent?currentPlanIndex:plansData.findIndex(p=>{ensurePlanContext(p);return p.ctx&&p.ctx.ebId===owner.id&&(owner.type==='ae'||p.ctx.niveauId===(level&&level.id));}); if(idx<0)return; plansData[idx].ctx={ebId:owner.id,niveauId:level?level.id:null}; window.__gvFocusNodeId=nodeId; if(idx!==currentPlanIndex){currentPlanIndex=idx;const sel=$('planSelect');if(sel)sel.value=String(idx);loadPlanCanvas();renderAnnotationList();renderPlanContextBar();}else{redrawPlan();} },
         plansEdit() {
@@ -5830,11 +5838,21 @@ const gv = (function () {
             const motif = await uiPrompt('Motif (facultatif) :', { chips: ['Local fermé', 'Accès condamné', 'Absence de clé', 'Danger / interdit', 'Emprise chantier', 'Non observable'], placeholder: 'Autre motif…', okLabel: 'Marquer inaccessible', maxLength: 120 });
             if (motif === null) return;
             const f = nd(node.id).fields;
-            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif };
-            delete f.visite_ras; f.visite_inaccessible = 'oui'; f.visite_inaccessible_motif = motif; logAction('inaccessible', node.id, motif);
+            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif, visite_non_visite: f.visite_non_visite };
+            delete f.visite_ras; delete f.visite_non_visite; f.visite_inaccessible = 'oui'; f.visite_inaccessible_motif = motif; logAction('inaccessible', node.id, motif);
             S.last = { type: 'flag', id: node.id, prev };
             refresh(); S.loc = nextTodo(findNode(S.niv), node.id);
-            snack(`🚫 ${node.label} : marqué inaccessible / non visité`); render(true);
+            snack(`🚫 ${node.label} : marqué non observable / inaccessible`); render(true);
+        },
+        notVisited() {
+            const node = S.loc && findNode(S.loc); if (!node) return;
+            if (nodeGravity(node)) { showToast('Ce local a déjà des anomalies enregistrées.', 'error'); return; }
+            const f = nd(node.id).fields;
+            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif, visite_non_visite: f.visite_non_visite };
+            delete f.visite_ras; delete f.visite_inaccessible; delete f.visite_inaccessible_motif; f.visite_non_visite = 'oui';
+            logAction('non_visite', node.id); S.last = { type: 'flag', id: node.id, prev };
+            refresh(); S.loc = nextTodo(findNode(S.niv), node.id);
+            snack(`⏭️ ${node.label} : marqué non visité`); render(true);
         },
         // Annulation générique : "flag" (RAS / inaccessible) restaure les 3 champs mémorisés ;
         // "anom" (anomalie du formulaire guidé) restaure la valeur du critère, l'observation
