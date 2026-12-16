@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Formulaire de Visite VTB (Smart) — v1.1.24</title>
+    <title>Formulaire de Visite VTB (Smart) — v1.1.25</title>
     <!-- Libs embarquées en local (exceljs 4.4.0, jspdf 2.5.1, jspdf-autotable 3.8.2) : fonctionnement 100% hors ligne -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -22,7 +22,7 @@
 <body>
     <div id="toast" class="toast">Données sauvegardées !</div>
     <div class="container">
-        <h1>Visite VTB v1.1.24</h1>
+        <h1>Visite VTB v1.1.25</h1>
 
         <!-- Dashboard (Étape 0) -->
         <div class="step-content active" id="step-0">
@@ -272,7 +272,7 @@
         <div id="gvOverlay" role="dialog" aria-modal="true" aria-label="Visite guidée" aria-live="polite">
             <div id="gvBar"><div id="gvCrumb"></div><div id="gvStat"></div><button type="button" id="gvNiv" onclick="gv.crumb(\'niv\')" style="display:none">Niveau / scène</button><button type="button" id="gvTools" onclick="vtbTools.open()" aria-label="Boîte à outils" title="Boîte à outils">🧰</button><button type="button" id="gvQuit" onclick="gv.quit()">✕ Quitter</button></div>
             <div id="gvBody"></div>
-            <div id="gvFoot"><div id="gvFootGrip" role="separator" aria-orientation="horizontal" aria-valuemin="14" aria-valuemax="72" aria-valuenow="28" aria-valuetext="28 % de la hauteur de l'écran" aria-label="Agrandir ou réduire le plan (glisser, ou toucher pour changer de taille)" tabindex="0" title="Glisser pour agrandir le plan"></div><div id="gvFootBar"><b id="gvFootTitle">&#128506; Plans <small style="font-weight:400">(touchez le plan pour modifier)</small></b><button type="button" id="gvPlansBtn" onclick="gv.plansEdit()">&#9998; Modifier</button></div><div id="gvFootHost"></div></div>
+            <div id="gvFoot"><div id="gvFootGrip" role="separator" aria-orientation="horizontal" aria-valuemin="14" aria-valuemax="72" aria-valuenow="28" aria-valuetext="28 % de la hauteur de l'écran" aria-label="Agrandir ou réduire le plan (glisser, ou toucher pour changer de taille)" tabindex="0" title="Glisser pour agrandir le plan"></div><div id="gvFootBar"><b id="gvFootTitle">&#128506; Plans <small style="font-weight:400">(repères tactiles · Modifier pour dessiner)</small></b><button type="button" id="gvPlansBtn" onclick="gv.plansEdit()">&#9998; Modifier</button></div><div id="gvFootHost"></div></div>
 
             <div id="gvSnack"><span id="gvSnackMsg"></span><button type="button" onclick="gv.undo()">Annuler</button></div>
         </div>
