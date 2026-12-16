@@ -2218,11 +2218,29 @@
                 return false;
             }
             findParentAndRemove(structureTree);
+
+            // Les repères de locaux sont stockés séparément de l'arborescence.
+            // Quand un EB/AE (ou un local) disparaît, retirer aussi toutes les annotations
+            // qui pointent vers lui ou l'un de ses descendants. Les dessins libres restent.
+            const removedSet = new Set(removedNodeIds);
+            let removedPlanMarkers = 0;
+            (plansData || []).forEach(plan => {
+                const before = (plan.annotations || []).length;
+                plan.annotations = (plan.annotations || []).filter(annotation => !annotation.nodeId || !removedSet.has(annotation.nodeId));
+                removedPlanMarkers += before - plan.annotations.length;
+                renumberMarkerGroups(plan);
+            });
+            if (typeof lastPlanLocalCreation !== 'undefined' && lastPlanLocalCreation && removedSet.has(lastPlanLocalCreation.nodeId)) {
+                lastPlanLocalCreation = null;
+            }
+
             pruneGlobalFiches(removedNodeIds, removedPhotoIds);
             removedPhotoIds.forEach(pid => { delete photoAnnotations[pid]; });
             saveData();
             deletePhotos(removedPhotoIds);
             renderTree();
+            if (typeof renderPlansUI === 'function') renderPlansUI();
+            if (removedPlanMarkers) showToast(removedPlanMarkers + ' repère(s) de plan supprimé(s) avec l’élément.', 'success');
         }
 
         function openNodeForm(nodeId) {
