@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.27';
+        const VTB_VERSION = '1.1.28';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -2614,7 +2614,7 @@
             }
             const hitId = hitTestAnnotation(x, y);
             const hit = (plan.annotations || []).find(a => a.id === hitId && a.type === 'marker' && a.markerKind === 'room');
-            if (hit) { showPlanRoomCard(hit); return; }
+            if (hit) { if (guidedVisitOpen && hit.nodeId && typeof gv !== 'undefined') gv.pickLoc(hit.nodeId); else showPlanRoomCard(hit); return; }
 
             const definitions = {
                 local: { type: 'zone', prefix: 'Local', color: '#0E8A6A' },
@@ -3018,7 +3018,7 @@
             if (planMoving) {
                 const m = planMoving; planMoving = null;
                 if (m.moved) { const p = plansData[currentPlanIndex]; const a = p && (p.annotations || []).find(x => x.id === m.id); if (a && a.markerKind === 'room' && planImageEl && planImageEl.naturalWidth) { a.xRatio = Math.max(0, Math.min(1, a.x / planImageEl.naturalWidth)); a.yRatio = Math.max(0, Math.min(1, a.y / planImageEl.naturalHeight)); } if (p) logAction('deplacement_dessin', null, p.name); saveDataDebounced(true); renderAnnotationList(); }
-                else if (m.longPressed) { const p = plansData[currentPlanIndex], a = p && (p.annotations || []).find(x => x.id === m.id); if (a) showPlanRoomCard(a); }
+                else if (m.longPressed) { const p = plansData[currentPlanIndex], a = p && (p.annotations || []).find(x => x.id === m.id); if (a && document.getElementById('gvOverlay')?.classList.contains('open') && a.nodeId && typeof gv !== 'undefined') gv.pickLoc(a.nodeId); else if (a) showPlanRoomCard(a); }
                 return;
             }
             if (planTap && planTap.id === e.pointerId) {
