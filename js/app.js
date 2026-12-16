@@ -2553,6 +2553,43 @@
             if (!nodeId || !findNode(nodeId)) return;
             openNodeForm(nodeId);
         }
+
+        async function showPlanRoomCard(annotation) {
+            const node = annotation && annotation.nodeId && findNode(annotation.nodeId);
+            if (!node) { showToast('Ce repère est détaché de la structure. Il reste sur le plan.', 'error'); return; }
+            const path = nodePathLabel(node.id) || node.label;
+            const children = node.children || [];
+            const actions = ['Ouvrir la fiche', 'Renommer', 'Changer le type', '+ Sous-local', 'Détacher le repère']
+                .concat(children.map(c => '↳ ' + c.label));
+            const choice = await uiPrompt(path, { chips: actions, placeholder: 'Choisir une action', maxLength: 80, okLabel: 'Valider' });
+            if (!choice) return;
+            if (choice === 'Ouvrir la fiche') { openNodeForm(node.id); return; }
+            if (choice === 'Renommer') {
+                const name = await uiPrompt('Nouveau nom du local :', { value: node.label, maxLength: 80, okLabel: 'Renommer' });
+                if (!name || !name.trim()) return;
+                node.label = name.trim(); annotation.roomLabel = node.label; annotation.link = node.label; annotation.aCompleter = false;
+                logAction('renommage', node.id, 'Local depuis le plan : ' + node.label);
+                saveData(); renderTree(); redrawPlan(); renderAnnotationList(); return;
+            }
+            if (choice === 'Changer le type') {
+                const typeChoice = await uiPrompt('Type du local :', { chips: ['Local', 'Escalier', 'Scène'], okLabel: 'Appliquer' });
+                const types = { 'Local': 'zone', 'Escalier': 'escalier', 'Scène': 'exterieur' };
+                if (!types[typeChoice]) return;
+                node.type = types[typeChoice]; saveData(); renderTree(); return;
+            }
+            if (choice === '+ Sous-local') {
+                addNode(node.id, 'zone', 'Sous-local');
+                const child = (node.children || [])[node.children.length - 1];
+                if (child) { renderTree(); openNodeForm(child.id); }
+                return;
+            }
+            if (choice === 'Détacher le repère') {
+                annotation.nodeId = null; annotation.aCompleter = false; annotation.link = 'Repère détaché';
+                saveData(); redrawPlan(); renderAnnotationList(); showToast('Repère détaché : le local reste dans le cheminement.'); return;
+            }
+            const child = children.find(c => choice === '↳ ' + c.label);
+            if (child) openNodeForm(child.id);
+        }
         async function createLocalFromPlan(x, y) {
             const plan = plansData[currentPlanIndex];
             if (!plan || !planImageEl || !planImageEl.naturalWidth || !planImageEl.naturalHeight) return;
@@ -2564,7 +2601,7 @@
             }
             const hitId = hitTestAnnotation(x, y);
             const hit = (plan.annotations || []).find(a => a.id === hitId && a.type === 'marker' && a.markerKind === 'room');
-            if (hit && hit.nodeId && findNode(hit.nodeId)) { openPlanRoomMarker(hit.nodeId); return; }
+            if (hit) { showPlanRoomCard(hit); return; }
             const max = (parent.children || []).reduce((m, n) => {
                 const match = String(n.label || '').match(/^Local\s+(\d+)$/i);
                 return match ? Math.max(m, Number(match[1])) : m;
@@ -3442,6 +3479,15 @@
                     ctx.fillStyle = a.color || '#071F32';
                     ctx.fillText('📷', bx, by);
                     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+                }
+                const linkedNode = a.nodeId && findNode(a.nodeId);
+                const childCount = linkedNode ? (linkedNode.children || []).length : 0;
+                if (childCount > 0) {
+                    const bx = a.x + r * 0.9, by = a.y - r * 0.9, br = 7 / scale;
+                    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+                    ctx.strokeStyle = a.color || '#3553CF'; ctx.lineWidth = 1.5 / scale; ctx.stroke();
+                    ctx.fillStyle = a.color || '#3553CF'; ctx.font = 'bold ' + (8 / scale) + 'px Segoe UI';
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(childCount), bx, by);
                 }
                 if (a.aCompleter) {
                     const bx = a.x + r * 0.85, by = a.y + r * 0.85, br = 4.5 / scale;
