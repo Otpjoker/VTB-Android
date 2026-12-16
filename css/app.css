@@ -896,3 +896,9 @@ textarea.gv-in{min-height:80px;padding:12px}
 .plan-context-next{background:var(--primary-color);color:var(--surface);border-color:var(--primary-color)}
 .plan-context-next:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.plan-level-chips{gap:6px}.plan-level-chip{min-height:44px;padding:7px 11px}}
+
+/* Création directe des circulations depuis le plan */
+.plan-circulation-btn{min-height:48px;padding:8px 12px;border:1px solid #0D9488;border-radius:12px;background:#E6FFFB;color:#0F766E;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.plan-circulation-btn[data-tool="circulationV"]{border-color:#7C3AED;background:#F3E8FF;color:#6D28D9}
+.plan-circulation-btn.active{outline:3px solid color-mix(in srgb,currentColor 22%,transparent);box-shadow:0 0 0 2px #fff inset}
+@media(max-width:600px){.plan-circulation-btn{min-height:48px;padding:8px 9px;font-size:.86rem}}
