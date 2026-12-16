@@ -19,7 +19,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}test/
+      url: https://otpjoker.github.io/VTB-Android/test/
     runs-on: ubuntu-latest
     steps:
       - name: Checkout production main
