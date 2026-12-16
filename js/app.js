@@ -2191,6 +2191,7 @@
             if (newLabel && newLabel.trim() !== '') {
                 logAction('renommage', id, node.label + ' → ' + newLabel.trim());
                 node.label = newLabel.trim();
+                (plansData || []).forEach(p => (p.annotations || []).forEach(a => { if (a.nodeId === node.id && a.markerKind === 'room') { a.roomLabel = node.label; a.link = node.label; a.aCompleter = false; } }));
                 saveData();
                 renderTree();
             }
@@ -2543,7 +2544,7 @@
             logAction('creation_local_plan', nodeId, node.label + ' — ' + plan.name);
             saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
             const fb = document.getElementById('planLocalFeedback');
-            if (fb) { fb.style.display = 'flex'; fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>'; }
+            if (fb) { fb.style.display = 'flex'; fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>'; window.setTimeout(() => { if (fb && lastPlanLocalCreation && lastPlanLocalCreation.nodeId === nodeId) fb.style.display = 'none'; }, 4000); }
             showToast(node.label + ' créé.');
         }
 
@@ -2617,6 +2618,8 @@
             if (!name || name === plan.name) return;
             logAction('renommage', null, 'Plan : ' + plan.name + ' → ' + name);
             plan.name = name;
+            const level = planLevelFromName(name, planLevelNodes(findNode(plan.ctx && plan.ctx.ebId)));
+            if (level) plan.ctx = Object.assign({}, plan.ctx || {}, { niveauId: level.id });
             saveDataDebounced(true);
             renderPlansUI();
         }
@@ -2881,7 +2884,7 @@
             planDragStart = null;
             if (planMoving) {
                 const m = planMoving; planMoving = null;
-                if (m.moved) { const p = plansData[currentPlanIndex]; if (p) logAction('deplacement_dessin', null, p.name); saveDataDebounced(true); renderAnnotationList(); }
+                if (m.moved) { const p = plansData[currentPlanIndex]; const a = p && (p.annotations || []).find(x => x.id === m.id); if (a && a.markerKind === 'room' && planImageEl && planImageEl.naturalWidth) { a.xRatio = Math.max(0, Math.min(1, a.x / planImageEl.naturalWidth)); a.yRatio = Math.max(0, Math.min(1, a.y / planImageEl.naturalHeight)); } if (p) logAction('deplacement_dessin', null, p.name); saveDataDebounced(true); renderAnnotationList(); }
                 return;
             }
             if (planTap && planTap.id === e.pointerId) {
