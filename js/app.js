@@ -2235,6 +2235,11 @@
             }
 
             pruneGlobalFiches(removedNodeIds, removedPhotoIds);
+            // Retire aussi les repères du plan liés aux nœuds supprimés (EB et descendants).
+            const removedIds = new Set(removedNodeIds);
+            (plansData || []).forEach(plan => {
+                plan.annotations = (plan.annotations || []).filter(a => !a.nodeId || !removedIds.has(a.nodeId));
+            });
             removedPhotoIds.forEach(pid => { delete photoAnnotations[pid]; });
             saveData();
             deletePhotos(removedPhotoIds);
@@ -2803,7 +2808,22 @@
             planCanvas.addEventListener('wheel', onPlanWheel, { passive: false });
             const widthRange = document.getElementById('planWidthRange');
             if (widthRange) widthRange.addEventListener('input', () => redrawPlan());
-            window.addEventListener('resize', () => { if (currentStep === 2) { resizePlanCanvasToContainer(); redrawPlan(); } });
+            const refreshCanvas = () => {
+                if (currentStep === 2 || (document.getElementById('gvFoot') && document.getElementById('gvFoot').classList.contains('edit'))) {
+                    const beforeW = planCanvas.clientWidth, beforeH = planCanvas.clientHeight;
+                    resizePlanCanvasToContainer();
+                    if (beforeW > 0 && beforeH > 0) redrawPlan();
+                    else if (planImageEl && planImageEl.complete && planImageEl.naturalWidth) planResetView();
+                }
+            };
+            window.addEventListener('resize', refreshCanvas);
+            window.addEventListener('orientationchange', () => requestAnimationFrame(refreshCanvas));
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(refreshCanvas); });
+            if (window.ResizeObserver) {
+                const observer = new ResizeObserver(() => requestAnimationFrame(refreshCanvas));
+                const host = planCanvas.parentElement;
+                if (host) observer.observe(host);
+            }
         }
 
         function resizePlanCanvasToContainer() {
@@ -2820,7 +2840,25 @@
             const plan = plansData[currentPlanIndex];
             if (!plan) return;
             planImageEl = new Image();
-            planImageEl.onload = () => { planResetView(); if (window.__gvFocusNodeId && typeof gv !== 'undefined') { const id = window.__gvFocusNodeId; window.__gvFocusNodeId = null; gv.centerPlanNode(id); } };
+            planImageEl.onload = () => {
+                // À la première ouverture, le conteneur peut ne pas avoir fini son layout
+                // (onglet/étape/volet qui vient de devenir visible). Attendre une vraie taille.
+                let attempts = 0;
+                const settleCanvas = () => {
+                    resizePlanCanvasToContainer();
+                    const rect = planCanvas && planCanvas.getBoundingClientRect();
+                    if (rect && rect.width > 0 && rect.height > 0) {
+                        planResetView();
+                        if (window.__gvFocusNodeId && typeof gv !== 'undefined') {
+                            const id = window.__gvFocusNodeId; window.__gvFocusNodeId = null; gv.centerPlanNode(id);
+                        }
+                    } else if (attempts++ < 12) {
+                        requestAnimationFrame(settleCanvas);
+                    }
+                };
+                requestAnimationFrame(settleCanvas);
+            };
+            planImageEl.onerror = () => showToast('Impossible de charger l’image du plan.', 'error');
             planImageEl.src = plan.image;
         }
 
