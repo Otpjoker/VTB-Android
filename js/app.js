@@ -5664,7 +5664,8 @@ const gv = (function () {
         let legend=$('gvPlanLegend'); if(!legend){legend=document.createElement('details');legend.id='gvPlanLegend';legend.innerHTML='<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> À voir</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';}
         $('gvFootHost').appendChild(legend);
         $('gvFoot').classList.add('edit');
-        if (typeof setPlanTool === 'function') setPlanTool('pan'); // aperçu : on déplace / on zoome seulement
+        plansBtn(); // aucun basculement consultation/édition dans la visite guidée
+        if (typeof setPlanTool === 'function') setPlanTool('pan'); // plan directement manipulable
         if (!_tapBound) { // Un tap sur un repère sélectionne le local ; pan/zoom reste natif au canvas.
             _tapBound = true;
             const wrap = panel.querySelector('.plan-canvas-wrap');
