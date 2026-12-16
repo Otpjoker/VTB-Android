@@ -2598,7 +2598,7 @@
             const child = children.find(c => choice === '↳ ' + c.label);
             if (child) openNodeForm(child.id);
         }
-        async function createLocalFromPlan(x, y) {
+        async function createLocalFromPlan(x, y, kind = 'local') {
             const plan = plansData[currentPlanIndex];
             if (!plan || !planImageEl || !planImageEl.naturalWidth || !planImageEl.naturalHeight) return;
             ensurePlanContext(plan);
@@ -2610,43 +2610,36 @@
             const hitId = hitTestAnnotation(x, y);
             const hit = (plan.annotations || []).find(a => a.id === hitId && a.type === 'marker' && a.markerKind === 'room');
             if (hit) { showPlanRoomCard(hit); return; }
-            const max = (parent.children || []).reduce((m, n) => {
-                const match = String(n.label || '').match(/^Local\s+(\d+)$/i);
-                return match ? Math.max(m, Number(match[1])) : m;
-            }, 0);
-            const number = max + 1, nodeId = newNodeId(), annotationId = 'a' + Date.now() + Math.floor(Math.random() * 1000);
-            const markerColor = parent.type === 'ae' ? '#D97706' : parent.type === 'cave' ? '#8B5CF6' : /^RDC$/i.test(parent.label) ? '#3553CF' : '#0E8A6A';
-            const node = { id: nodeId, type: 'zone', label: 'Local ' + number, collapsed: false, children: [] };
+
+            const definitions = {
+                local: { type: 'zone', prefix: 'Local', color: '#0E8A6A' },
+                horizontal: { type: 'zone', prefix: 'Circulation horizontale', color: '#0D9488' },
+                vertical: { type: 'escalier', prefix: 'Circulation verticale', color: '#7C3AED' }
+            };
+            const def = definitions[kind] || definitions.local;
+            const number = countChildrenWithPrefix(parent, def.prefix) + 1;
+            const nodeId = newNodeId(), annotationId = 'a' + Date.now() + Math.floor(Math.random() * 1000);
+            const markerColor = kind === 'local'
+                ? (parent.type === 'ae' ? '#D97706' : parent.type === 'cave' ? '#8B5CF6' : /^RDC$/i.test(parent.label) ? '#3553CF' : def.color)
+                : def.color;
+            const label = def.prefix + ' ' + number;
+            const node = { id: nodeId, type: def.type, label, collapsed: false, children: [] };
             parent.children = parent.children || []; parent.children.push(node); parent.collapsed = false;
             const xr = Math.max(0, Math.min(1, x / planImageEl.naturalWidth));
             const yr = Math.max(0, Math.min(1, y / planImageEl.naturalHeight));
             plan.annotations = plan.annotations || [];
-            const annotation = { id: annotationId, type: 'marker', markerKind: 'room', color: markerColor, x, y, xRatio: xr, yRatio: yr, num: number, link: node.label, nodeId, roomLabel: node.label, aCompleter: true };
+            const annotation = { id: annotationId, type: 'marker', markerKind: 'room', color: markerColor, x, y, xRatio: xr, yRatio: yr, num: number, link: label, nodeId, roomLabel: label, aCompleter: true };
             plan.annotations.push(annotation);
             lastPlanLocalCreation = { planId: plan.id, parentId: parent.id, nodeId, annotationId };
-            logAction('creation_local_plan', nodeId, node.label + ' — ' + plan.name);
+            logAction(kind === 'local' ? 'creation_local_plan' : 'creation_circulation_plan', nodeId, label + ' — ' + plan.name);
             saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
             const fb = document.getElementById('planLocalFeedback');
-            if (fb) { fb.style.display = 'flex'; fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>'; window.setTimeout(() => { if (fb && lastPlanLocalCreation && lastPlanLocalCreation.nodeId === nodeId) fb.style.display = 'none'; }, 4000); }
-            showToast(node.label + ' créé.');
-
-            // Le local existe déjà avant l'ouverture de la bottom-sheet : Annuler conserve « Local N ».
-            const suggestedName = await uiPrompt('Nommer ce local (facultatif) :', {
-                chips: ['Bureau', 'Sanitaires', 'Circulation', 'Local technique', 'Stockage'],
-                placeholder: 'Autre nom…',
-                maxLength: 80,
-                okLabel: 'Valider'
-            });
-            const finalName = String(suggestedName || '').trim();
-            if (finalName) {
-                node.label = finalName;
-                annotation.roomLabel = finalName;
-                annotation.link = finalName;
-                annotation.aCompleter = false;
-                logAction('renommage', node.id, 'Local depuis le plan : ' + finalName);
-                saveData(); renderTree(); redrawPlan(); renderAnnotationList();
-                showToast('Local nommé : ' + finalName);
+            if (fb) {
+                fb.style.display = 'flex';
+                fb.innerHTML = '<span>✓ ' + escapeHtml(label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>';
+                window.setTimeout(() => { if (fb && lastPlanLocalCreation && lastPlanLocalCreation.nodeId === nodeId) fb.style.display = 'none'; }, 4000);
             }
+            showToast(label + ' créé.');
         }
 
         // Import d'un plan : image, ou PDF (chaque page est rendue en image via PDF.js, 10 pages max).
@@ -3014,7 +3007,9 @@
                     const world = toWorld(t.px, t.py);
                     if (t.tool === 'trk') trkTap(world.x, world.y);
                     else if (t.tool === 'marker') addMarkerAt(world.x, world.y);
-                    else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y);
+                    else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y, 'local');
+                    else if (t.tool === 'circulationH') await createLocalFromPlan(world.x, world.y, 'horizontal');
+                    else if (t.tool === 'circulationV') await createLocalFromPlan(world.x, world.y, 'vertical');
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
                         if (hitId && await deleteAnnotation(hitId)) showToast('Élément supprimé');
