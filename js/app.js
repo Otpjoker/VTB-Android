@@ -2969,7 +2969,7 @@
                     else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y);
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
-                        if (hitId) { deleteAnnotation(hitId); showToast('Élément supprimé'); }
+                        if (hitId) { await deleteAnnotation(hitId); showToast('Élément supprimé'); }
                     } else if (t.tool === 'text') {
                         const txt = await uiPrompt('Texte à afficher sur le plan :', { placeholder: 'Ex. : fissure, infiltration…', maxLength: 120, okLabel: 'Poser' });
                         if (txt && txt.trim()) addTextAt(world.x, world.y, txt.trim(), t.w);
@@ -3888,12 +3888,33 @@
             await addCritPhotos(a.nodeId, a.critName, files, () => renderAnnotPhotoGallery(a));
         }
 
-        function deleteAnnotation(annotId) {
+        async function deleteAnnotation(annotId) {
             const plan = plansData[currentPlanIndex];
             if (!plan) return;
             const idx = plan.annotations.findIndex(x => x.id === annotId);
             if (idx === -1) return;
-            const wasMarker = plan.annotations[idx].type === 'marker';
+            const annotation = plan.annotations[idx];
+            if (annotation.markerKind === 'room' && annotation.nodeId) {
+                const node = findNode(annotation.nodeId);
+                if (node) {
+                    const nd = nodeData[node.id] || {};
+                    const fields = nd.fields || {};
+                    const hasFields = Object.values(fields).some(v => v != null && String(v).trim() !== '');
+                    const hasPhotos = (nd.photos || []).length > 0 || Object.values(nd.critPhotos || {}).some(v => Array.isArray(v) && v.length);
+                    const hasChildren = (node.children || []).length > 0;
+                    if (hasFields || hasPhotos || hasChildren) {
+                        if (!(await uiConfirm('Ce local contient des données ou des sous-locaux. Supprimer uniquement son repère du plan ?', { okLabel: 'Détacher le repère', danger: true }))) return;
+                    } else {
+                        let parent = null;
+                        (function walk(n) { (n.children || []).forEach(c => { if (c.id === node.id) parent = n; else if (!parent) walk(c); }); })(structureTree);
+                        if (parent) parent.children = parent.children.filter(c => c.id !== node.id);
+                        delete nodeData[node.id];
+                        logAction('suppression_local_plan', node.id, node.label);
+                        renderTree();
+                    }
+                }
+            }
+            const wasMarker = annotation.type === 'marker';
             plan.annotations.splice(idx, 1);
             if (wasMarker) renumberMarkerGroups(plan);
             saveDataDebounced(true);
