@@ -453,7 +453,12 @@
                     toggle.textContent = boxes.length && boxes.every(cb => cb.checked) ? 'Tout décocher' : 'Tout cocher';
                 }
             }
-            if (save) saveData();
+            if (save) {
+                syncSelectedEBFromGeneral();
+                saveData();
+                renderTree();
+                if (typeof renderPlansUI === 'function') renderPlansUI();
+            }
         }
 
         function drawAutocomplete(results, isGPS = false) {
@@ -965,13 +970,56 @@
 
         function manualSave() { saveData(); showToast(); }
 
-        function syncSelectedEBFromGeneral(fields) {
-            if(!structureTree || structureTree.type!=='batiment')return;
-            const labels = Array.isArray(fields.element_bati_lib) ? fields.element_bati_lib : (fields.element_bati_lib ? [fields.element_bati_lib] : []);
-            let ids=[]; try { ids=JSON.parse(fields.element_bati_id||'[]'); } catch(e) { ids=fields.element_bati_id ? [fields.element_bati_id] : []; }
-            if(!Array.isArray(ids)) ids=[ids];
-            const ch=structureTree.children||(structureTree.children=[]);
-            labels.forEach((raw,i)=>{const label=String(raw||'').trim(), dataId=String(ids[i]||'').trim(); if(!label)return; if(ch.some(n=>n.type==='eb'&&((dataId&&n.dataId===dataId)||(!dataId&&n.label===label))))return; ch.push({id:newNodeId(),type:'eb',label,dataId,collapsed:false,children:[]});});
+        // Les cases « visités » pilotent directement les racines du cheminement.
+        // Un EB/AE décoché et tout son contenu quittent l'arborescence.
+        function syncSelectedEBFromGeneral() {
+            if (!structureTree || structureTree.type !== 'batiment') return false;
+            const specs = [
+                { type: 'eb', listId: 'f_element_bati_list' },
+                { type: 'ae', listId: 'f_aire_ext_list' }
+            ];
+            const desired = [];
+            specs.forEach(spec => {
+                const list = document.getElementById(spec.listId);
+                if (!list) return;
+                list.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
+                    const label = String(cb.value || '').trim();
+                    if (label) desired.push({ type: spec.type, label, dataId: String(cb.dataset.id || '').trim() });
+                });
+            });
+            const children = structureTree.children || (structureTree.children = []);
+            const removedPhotoIds = [], removedNodeIds = [];
+            function removeRec(node) {
+                removedNodeIds.push(node.id);
+                removedPhotoIds.push(...photoIdsOfNodeData(nodeData[node.id]));
+                delete nodeData[node.id];
+                (node.children || []).forEach(removeRec);
+            }
+            const next = [];
+            desired.forEach(item => {
+                let node = children.find(n => n.type === item.type &&
+                    (item.dataId ? String(n.dataId || '') === item.dataId : n.label === item.label));
+                if (!node) node = { id: newNodeId(), type: item.type, label: item.label, dataId: item.dataId, collapsed: false, children: [] };
+                else {
+                    node.label = item.label;
+                    if (item.dataId) node.dataId = item.dataId;
+                }
+                next.push(node);
+            });
+            children.forEach(node => { if (!next.includes(node)) removeRec(node); });
+            structureTree.children = next;
+            if (removedNodeIds.length) {
+                const removed = new Set(removedNodeIds);
+                (plansData || []).forEach(plan => {
+                    plan.annotations = (plan.annotations || []).filter(a => !a.nodeId || !removed.has(a.nodeId));
+                    renumberMarkerGroups(plan);
+                });
+                pruneGlobalFiches(removedNodeIds, removedPhotoIds);
+                removedPhotoIds.forEach(pid => { delete photoAnnotations[pid]; });
+                deletePhotos(removedPhotoIds);
+                if (typeof lastPlanLocalCreation !== 'undefined' && lastPlanLocalCreation && removed.has(lastPlanLocalCreation.nodeId)) lastPlanLocalCreation = null;
+            }
+            return true;
         }
         function saveData() {
             if(!db || !currentInspectionId) return; // Ne rien sauver si on est sur le dashboard
