@@ -1081,11 +1081,11 @@ textarea.gv-in{min-height:80px;padding:12px}
 }
 
 
-/* Visite guidée tablette paysage — priorité à la lisibilité du plan */
-@media (min-width: 601px) and (orientation: landscape) and (max-height: 900px) {
+/* Visite guidée tablette paysage — plan nettement prioritaire */
+@media (min-width: 601px) and (max-width: 899px) and (orientation: landscape) {
   #gvOverlay.open {
     display: grid;
-    grid-template-columns: minmax(0, 1.7fr) minmax(300px, .9fr);
+    grid-template-columns: minmax(0, 2.8fr) minmax(220px, .8fr);
     grid-template-rows: auto minmax(0, 1fr);
     height: 100vh;
     height: 100dvh;
@@ -1129,9 +1129,9 @@ textarea.gv-in{min-height:80px;padding:12px}
     padding: 4px 10px calc(8px + env(safe-area-inset-bottom,0px));
   }
   #gvFoot #planCanvas {
-    height: 58vh !important;
-    min-height: 340px;
-    max-height: 680px;
+    height: 66vh !important;
+    min-height: 420px;
+    max-height: 760px;
   }
   #gvFoot.edit {
     position: relative !important;
@@ -1150,9 +1150,9 @@ textarea.gv-in{min-height:80px;padding:12px}
     overflow: auto;
   }
   #gvFoot.edit #planCanvas {
-    height: 58vh !important;
-    min-height: 340px;
-    max-height: 680px;
+    height: 66vh !important;
+    min-height: 420px;
+    max-height: 760px;
   }
   #gvBody {
     grid-column: 2;
