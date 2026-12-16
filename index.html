@@ -183,22 +183,27 @@
             </div>
 
             <div id="planToolbar" style="display:none;">
-                <div class="plan-row-tools" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-                    <button type="button" class="plan-tool-btn active" data-tool="pan" onclick="setPlanTool('pan')" title="Déplacer" aria-label="Déplacer">&#9995;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="marker" onclick="setPlanTool('marker')" title="Marqueur" aria-label="Marqueur">&#128205;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="room" onclick="startRoomMarker()" title="Repérer un local" aria-label="Repérer un local">🚪 Local</button>
-                    <button type="button" class="plan-tool-btn" data-tool="line" onclick="setPlanTool('line')" title="Ligne" aria-label="Ligne">&#10133;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="rect" onclick="setPlanTool('rect')" title="Rectangle" aria-label="Rectangle">&#9645;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="circle" onclick="setPlanTool('circle')" title="Cercle" aria-label="Cercle">&#9711;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="arrow" onclick="setPlanTool('arrow')" title="Flèche" aria-label="Flèche">&#10148;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="pencil" onclick="setPlanTool('pencil')" title="Main levée" aria-label="Main levée">&#9998;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="text" onclick="setPlanTool('text')" title="Texte" aria-label="Texte">Aa</button>
-                    <button type="button" class="plan-tool-btn" data-tool="move" onclick="setPlanTool('move')" title="Déplacer un dessin (touchez-le puis glissez)" aria-label="Déplacer un dessin" style="width:auto; padding:0 10px;">&#10021; Dessin</button>
-                    <button type="button" class="plan-tool-btn" data-tool="delete" onclick="setPlanTool('delete')" title="Supprimer un élément" aria-label="Supprimer un élément">&#128465;</button>
-                    <span style="flex:1"></span>
-                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="planZoom(1.25)" aria-label="Zoom avant">&#128269;+</button>
-                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="planZoom(0.8)" aria-label="Zoom arrière">&#128269;-</button>
-                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="window.__planKeep = null; planResetView()">&#8635; Vue</button>
+                <div class="plan-row-tools" role="toolbar" aria-label="Outils du plan">
+                    <button type="button" class="plan-tool-btn plan-pan-btn active" data-tool="pan" onclick="setPlanTool('pan')" title="Déplacer le plan" aria-label="Déplacer le plan">✋ <span>Main</span></button>
+                    <button type="button" class="plan-tool-btn plan-primary-btn" data-tool="room" onclick="startRoomMarker()" title="Créer un local sur le plan">🚪 <span>Local</span></button>
+                    <button type="button" class="plan-tool-btn plan-primary-btn" data-tool="marker" onclick="setPlanTool('marker')" title="Poser un marqueur">📍 <span>Marqueur</span></button>
+                    <details class="plan-draw-menu" id="planDrawMenu">
+                        <summary class="plan-tool-btn">✏️ <span>Dessiner</span> <span class="plan-draw-chevron">▾</span></summary>
+                        <div class="plan-draw-options">
+                            <button type="button" class="plan-tool-btn" data-tool="line" onclick="setPlanTool('line')" title="Ligne">➕ <span>Ligne</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="rect" onclick="setPlanTool('rect')" title="Rectangle">▱ <span>Rectangle</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="circle" onclick="setPlanTool('circle')" title="Cercle">◯ <span>Cercle</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="arrow" onclick="setPlanTool('arrow')" title="Flèche">➤ <span>Flèche</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="pencil" onclick="setPlanTool('pencil')" title="Crayon">✎ <span>Crayon</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="text" onclick="setPlanTool('text')" title="Texte">Aa <span>Texte</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="move" onclick="setPlanTool('move')" title="Déplacer un dessin">⤧ <span>Déplacer dessin</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="delete" onclick="setPlanTool('delete')" title="Supprimer un dessin">⌫ <span>Supprimer</span></button>
+                        </div>
+                    </details>
+                    <span class="plan-toolbar-spacer"></span>
+                    <button type="button" class="btn plan-zoom-btn" onclick="planZoom(1.25)" aria-label="Zoom avant">＋</button>
+                    <button type="button" class="btn plan-zoom-btn" onclick="planZoom(0.8)" aria-label="Zoom arrière">－</button>
+                    <button type="button" class="btn plan-zoom-btn" onclick="window.__planKeep = null; planResetView()" aria-label="Réinitialiser la vue">↺ Vue</button>
                 </div>
                 <div class="plan-row-colors" style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
                     <span style="font-weight:bold; font-size:0.9rem;">Couleur :</span>
