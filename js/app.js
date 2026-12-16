@@ -720,7 +720,7 @@
             return list.slice().sort((a, b) => (delaiRank(a.delai) - delaiRank(b.delai)) || (critRank(a.crit) - critRank(b.crit)) || (_gRank(a.gravity) - _gRank(b.gravity))).slice(0, n);
         }
         function liveIssues() {
-            const out = collectAllObservations().map(o => ({ nodeId: o.nodeId, critName: o.critName, gravity: o.gravity, crit: o.crit, delai: o.delai, section: 'Structure', place: o.label.split(' — ')[0], critere: o.label.split(' — ').slice(1).join(' — '), value: o.value }));
+            const out = collectAllObservations().map(o => { const critere=o.label.split(' — ').slice(1).join(' — '), fields=((nodeData[o.nodeId]||{}).fields)||{}, lines=String(fields.obs_node||'').split('\\n'), line=lines.find(x=>x.startsWith('• '+critere+' :'))||'', comment=line.includes(' — ')?line.split(' — ').slice(1).join(' — ').replace(/\\s+\\[[^\\]]+\\]\\s*$/,'').trim():''; return { nodeId:o.nodeId, critName:o.critName, gravity:o.gravity, crit:o.crit, delai:o.delai, section:'Structure', place:o.label.split(' — ')[0], critere, value:o.value, comment }; });
             (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: vtbCountLabel((g.nodes || []).length, 'localisation', 'localisations'), critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
             return out;
         }
@@ -762,16 +762,17 @@
             const urgent = sorted.filter(i => i.delai === 'conservatoire' || i.delai === 'immediat');
             const travaux = sorted.filter(i => i.delai && !['conservatoire', 'immediat'].includes(i.delai));
             const red = sorted.filter(i => i.gravity === 'red'), orange = sorted.filter(i => i.gravity !== 'red');
-            const li = i => '<li><span class="bilan-d">' + e(i.delai ? delaiLabel(i.delai) : 'Délai à préciser') + '</span> <b>' + e(i.place) + '</b> : ' + e(i.critere) + (i.value ? ' (' + e(i.value) + ')' : '') + '</li>';
+            const li = i => '<li><span class="bilan-d">' + e(i.delai ? delaiLabel(i.delai) : 'Délai à préciser') + '</span> <b>' + e(i.place) + '</b> : ' + e(i.critere) + (i.value ? ' (' + e(i.value) + ')' : '') + (i.comment ? '<br><span class="bilan-comment">Commentaire : ' + e(i.comment) + '</span>' : '') + '</li>';
             const tile = (cls, n, label, items, render) => '<details class="bilan-tile ' + cls + (n ? '' : ' empty') + '"' + (n ? '' : ' aria-disabled="true"') + '><summary><b>' + n + '</b> ' + label + '</summary>'
                 + (n ? '<ul class="bilan-list">' + items.map(render || li).join('') + '</ul>' : '') + '</details>';
             const txt = x => '<li>' + e(x) + '</li>';
             // Aide à la clôture : signalement non bloquant, les champs facultatifs ne bloquent pas la visite.
             const warns = [];
-            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i));
+            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i)), noComment = red.filter(i => i.nodeId && !i.comment);
             if (noDelai.length) warns.push(vtbCountLabel(noDelai.length, 'désordre', 'désordres') + ' sans délai d’intervention');
             if (noCrit.length) warns.push(vtbCountLabel(noCrit.length, 'désordre', 'désordres') + ' sans importance précisée');
             if (noPhoto.length) warns.push(vtbCountLabel(noPhoto.length, 'désordre non satisfaisant', 'désordres non satisfaisants') + ' sans photo');
+            if (noComment.length) warns.push(vtbCountLabel(noComment.length, 'désordre critique', 'désordres critiques') + ' sans commentaire descriptif');
             if (nonVisited.length) warns.push(vtbCountLabel(nonVisited.length, 'local', 'locaux') + ' explicitement non visité(s)');
             if (notSeen.length) warns.push(vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' non renseigné(s)');
             const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
