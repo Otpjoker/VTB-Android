@@ -2496,14 +2496,33 @@
                 + (eb && eb.type !== 'ae' ? '<div class="plan-level-chips" role="group" aria-label="Niveau du plan">' + levelChips + '<button type="button" class="plan-context-add" onclick="addPlanLevel()" aria-label="Ajouter un niveau">＋ Niveau</button><button type="button" class="plan-context-next" onclick="nextPlanLevel()" ' + (levels.length ? '' : 'disabled') + '>Niveau suivant ▸</button></div>' : '')
                 + (level ? '<span class="plan-context-current">' + esc(level.label) + '</span>' : '');
         }
+        // En visite guidée, le contexte du plan et le niveau réellement visité
+        // doivent toujours désigner le même EB. Sinon les créations sont forcées
+        // dans l'ancien S.niv même après avoir choisi un autre EB sur le plan.
+        function syncGuidedVisitPlanLevel(levelId) {
+            const overlay = document.getElementById('gvOverlay');
+            if (levelId && overlay && overlay.classList.contains('open') &&
+                typeof gv !== 'undefined' && gv && typeof gv.pickNiv === 'function') {
+                gv.pickNiv(levelId);
+            }
+        }
         function planContextEBChanged(id) {
             const eb = planRootNodes().find(n => n.id === id);
             const levels = planLevelNodes(eb);
-            setPlanContext(id, eb && eb.type === 'eb' && levels.length ? levels[0].id : null);
+            const level = eb && eb.type === 'eb' && levels.length ? levels[0] : null;
+            setPlanContext(id, level ? level.id : null);
+            if (eb && eb.type === 'eb' && !level) {
+                showToast('Cet EB ne contient aucun niveau. Ajoutez-en un avant de créer des locaux.', 'error');
+                return;
+            }
+            syncGuidedVisitPlanLevel(level && level.id);
         }
         function planContextLevelChanged(id) {
             const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
-            if (eb && planLevelNodes(eb).some(n => n.id === id)) setPlanContext(eb.id, id);
+            if (eb && planLevelNodes(eb).some(n => n.id === id)) {
+                setPlanContext(eb.id, id);
+                syncGuidedVisitPlanLevel(id);
+            }
         }
         async function addPlanLevel() {
             const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
