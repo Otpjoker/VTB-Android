@@ -5508,8 +5508,7 @@ const gv = (function () {
         const pct = total ? Math.round(seen * 100 / total) : 0;
         const place = active ? gvPlaceStatus(active) : null;
         let h = '<section class="gv-where" aria-label="Votre position dans la visite">';
-        h += '<div class="gv-where-head"><div class="gv-where-site"><span class="gv-where-kicker">VOUS ÊTES ICI</span><strong>' + esc(site) + '</strong></div>';
-        h += '<div class="gv-where-total"><strong>' + seen + '<i>/</i>' + total + '</strong><small>locaux renseignés</small></div></div>';
+        h += '<div class="gv-where-head"><div class="gv-where-total"><strong>' + seen + '<i>/</i>' + total + '</strong><small>locaux renseignés</small></div></div>';
         h += '<div class="gv-where-path"><div class="gv-where-step"><small>ÉLÉMENT</small><strong>' + esc(owner ? owner.label : 'À identifier') + '</strong></div><span class="gv-where-sep">›</span><div class="gv-where-step"><small>NIVEAU</small><strong>' + esc(level ? level.label : 'À choisir') + '</strong></div></div>';
         h += '<div class="gv-where-current"><div class="gv-where-current-label">LOCAL / ESPACE ACTUEL</div>';
         h += active ? '<div class="gv-where-current-row"><strong>' + esc(nm(level, active)) + '</strong><span class="gv-where-status ' + place.kind + '">' + esc(place.label) + '</span></div>'
@@ -5706,7 +5705,7 @@ const gv = (function () {
             S.loc = todo || (firstLocal ? firstLocal.id : id);
             persist(); go('local'); this.syncPlanToNode(S.loc || id);
         },
-        pickLoc(id) { if (S.loc && S.loc !== id) S.resume = S.loc; S.loc = id; logAction('passage_local', id); saveDataDebounced(false); render(); this.syncPlanToNode(id); },
+        pickLoc(id) { const roomList = document.querySelector('.gv-room-list'); const keepRoomListOpen = !!(roomList && roomList.open); if (S.loc && S.loc !== id) S.resume = S.loc; S.loc = id; logAction('passage_local', id); saveDataDebounced(false); render(); if (keepRoomListOpen) { const refreshedRoomList = document.querySelector('.gv-room-list'); if (refreshedRoomList) refreshedRoomList.open = true; } this.syncPlanToNode(id); },
         ras() {
             const node = S.loc && findNode(S.loc); if (!node) return;
             if (nodeOwnGravity(node)) { showToast('Ce local a déjà des anomalies : RAS impossible.', 'error'); return; }
