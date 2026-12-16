@@ -984,3 +984,28 @@ textarea.gv-in{min-height:80px;padding:12px}
  .gv-where-step strong{font-size:.77rem}
  .gv-where-current-row{align-items:flex-start;flex-direction:column}
 }
+
+
+/* VTB 1.1.28 — édition du plan intégrée à la visite guidée */
+#gvFoot:not(.edit) { flex-basis: 46% !important; min-height: 34vh; }
+#gvFoot:not(.edit) #planCanvas { height: 36vh !important; min-height: 230px; }
+#gvFoot #gvFootHost { min-height: 0; }
+#gvFoot #planPanel { margin: 0; }
+#gvFoot #planPanel > .section-extras { margin: 0 !important; padding: 5px 8px !important; }
+#gvFoot.edit {
+  position: relative !important; inset: auto !important; z-index: 1 !important;
+  flex: 1 1 58% !important; min-height: 48vh; max-height: none;
+  border-top: 2px solid var(--accent-color);
+}
+#gvFoot.edit #gvFootBar { padding: 7px 10px !important; }
+#gvFoot.edit #gvFootHost { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 8px calc(8px + env(safe-area-inset-bottom,0px)); }
+#gvFoot.edit #planCanvas { height: 39vh !important; min-height: 260px; max-height: 48vh; }
+#gvFoot.edit .section-extras { padding: 6px 8px !important; margin: 0 0 6px !important; }
+#gvFoot.edit .plan-row-tools { position: sticky; top: 0; z-index: 4; background: var(--surface); padding: 5px 0; }
+#gvFoot.edit #planAnnotationList { max-height: 18vh; overflow-y: auto; }
+@media (min-width: 900px) and (orientation: landscape) {
+  #gvFoot:not(.edit) { flex-basis: 52% !important; }
+  #gvFoot:not(.edit) #planCanvas { height: 44vh !important; }
+  #gvFoot.edit { flex-basis: 62% !important; }
+  #gvFoot.edit #planCanvas { height: 48vh !important; }
+}
