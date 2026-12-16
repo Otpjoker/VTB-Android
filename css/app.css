@@ -1009,3 +1009,8 @@ textarea.gv-in{min-height:80px;padding:12px}
   #gvFoot.edit { flex-basis: 62% !important; }
   #gvFoot.edit #planCanvas { height: 48vh !important; }
 }
+
+/* Visite guidée — légende des statuts plus lisible */
+#gvPlanLegend{column-gap:18px;row-gap:12px;padding:10px 6px;align-items:center}
+#gvPlanLegend .gv-leg{gap:9px;min-height:24px;line-height:1.35;white-space:nowrap}
+#gvPlanLegend .gv-leg i{flex:0 0 12px;margin-right:2px}
