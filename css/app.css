@@ -902,3 +902,34 @@ textarea.gv-in{min-height:80px;padding:12px}
 .plan-circulation-btn[data-tool="circulationV"]{border-color:#7C3AED;background:#F3E8FF;color:#6D28D9}
 .plan-circulation-btn.active{outline:3px solid color-mix(in srgb,currentColor 22%,transparent);box-shadow:0 0 0 2px #fff inset}
 @media(max-width:600px){.plan-circulation-btn{min-height:48px;padding:8px 9px;font-size:.86rem}}
+
+/* Visite guidée — plan d'abord P1/P2 */
+#gvOverlay.open{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(190px,42vh) minmax(0,1fr);gap:0}
+#gvBar{grid-column:1;grid-row:1}
+#gvFoot{grid-column:1;grid-row:2;max-height:none;min-height:190px;height:42vh;position:relative;overflow:hidden}
+#gvFootGrip{flex:0 0 12px;min-height:12px;cursor:row-resize;touch-action:none}
+#gvFootHost{flex:1;min-height:0;overflow:auto}
+#gvFoot #planCanvas{height:30vh !important;min-height:160px}
+#gvBody{grid-column:1;grid-row:3;min-height:0;padding:12px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+#gvFoot:not(.edit) .plan-canvas-wrap{cursor:crosshair}
+#gvFoot:not(.edit) .section-extras > div > :not(#planSelect){display:none!important}
+#gvFoot:not(.edit) .section-extras small,#gvFoot:not(.edit) .plan-row-tools,#gvFoot:not(.edit) .plan-row-colors,#gvFoot:not(.edit) #planAnnotationList{display:none!important}
+#gvPlanLegend{display:flex;flex-wrap:wrap;gap:8px 14px;padding:8px 4px;font-size:.78rem;color:var(--text-color,#334155)}
+#gvPlanLegend summary{font-weight:700;cursor:pointer;min-height:32px}
+#gvPlanLegend .gv-leg{display:inline-flex;align-items:center;gap:5px}
+#gvPlanLegend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #64748b}
+#gvPlanLegend .todo i{background:#94A3B8}#gvPlanLegend .ras i{background:#16A34A}#gvPlanLegend .orange i{background:#F59E0B}#gvPlanLegend .red i{background:#DC2626}#gvPlanLegend .inacc i{background:repeating-linear-gradient(135deg,#CBD5E1 0 3px,#64748B 3px 4px)}
+.gv-level-pills{display:flex;gap:7px;overflow-x:auto;padding:2px 0 8px;margin-bottom:6px;scrollbar-width:thin}
+.gv-level-pill{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid #cbd5e1;border-radius:22px;background:var(--surface);color:var(--primary-color);font-weight:700}
+.gv-level-pill.active{background:var(--primary-color);border-color:var(--primary-color);color:#fff}
+.gv-global-progress{display:flex;align-items:center;gap:10px;font-size:.8rem;font-weight:700;color:var(--text-muted);margin-bottom:8px}
+.gv-global-progress .gv-progress{flex:1;margin:0}
+@media(min-width:900px) and (orientation:landscape){
+ #gvOverlay.open{grid-template-columns:minmax(0,1fr) minmax(360px,42vw);grid-template-rows:auto minmax(0,1fr)}
+ #gvBar{grid-column:1/-1;grid-row:1}
+ #gvFoot{grid-column:1;grid-row:2;height:auto;min-height:0;max-height:none;border-top:0;border-right:2px solid var(--primary-color)}
+ #gvFootGrip{flex:0 0 10px;cursor:col-resize}
+ #gvFootHost{padding:8px 12px}
+ #gvFoot #planCanvas{height:calc(100% - 10px)!important;min-height:300px}
+ #gvBody{grid-column:2;grid-row:2;overflow:auto;border-left:1px solid #d5dce3}
+}
