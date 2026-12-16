@@ -858,3 +858,41 @@ textarea.gv-in{min-height:80px;padding:12px}
 }
 .eb-legend-dot.is-direct { background: #2563eb; }
 .eb-legend-dot.is-site { background: #a1a1aa; }
+
+
+/* ===== Outils du plan : hiérarchie tactile P1 ===== */
+#planToolbar .plan-row-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#planToolbar .plan-tool-btn{min-height:44px;width:auto;min-width:44px;padding:8px 12px;gap:7px;border-radius:11px;font-size:.95rem;font-weight:700}
+#planToolbar .plan-tool-btn span{font-size:.88rem}
+#planToolbar .plan-pan-btn{background:var(--surface);color:var(--primary-color)}
+#planToolbar .plan-primary-btn{min-height:52px;padding:10px 18px;font-size:1.08rem;border:2px solid var(--accent-color);background:var(--accent-soft);color:var(--primary-color);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+#planToolbar .plan-primary-btn.active{background:var(--accent-color);color:var(--surface);box-shadow:0 0 0 3px rgba(53,83,207,.18)}
+#planToolbar .plan-draw-menu{position:relative}
+#planToolbar .plan-draw-menu>summary{list-style:none;cursor:pointer}
+#planToolbar .plan-draw-menu>summary::-webkit-details-marker{display:none}
+#planToolbar .plan-draw-menu.has-active>summary{background:var(--accent-soft);border-color:var(--accent-color);color:var(--primary-color)}
+#planToolbar .plan-draw-chevron{font-size:.75rem!important;margin-left:2px}
+#planToolbar .plan-draw-options{position:absolute;top:calc(100% + 6px);left:0;z-index:20;display:grid;grid-template-columns:repeat(2,minmax(130px,1fr));gap:6px;min-width:285px;padding:9px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+#planToolbar .plan-draw-options .plan-tool-btn{justify-content:flex-start;min-width:0}
+#planToolbar .plan-draw-options .plan-tool-btn.active{background:var(--accent-color);color:var(--surface);border-color:var(--accent-color)}
+#planToolbar .plan-toolbar-spacer{flex:1 1 8px}
+#planToolbar .plan-zoom-btn{min-width:44px;min-height:44px;padding:8px 12px;background:var(--secondary-color);color:var(--surface);font-size:1.1rem;font-weight:800}
+@media(max-width:600px){
+ #planToolbar .plan-row-tools{gap:6px}
+ #planToolbar .plan-primary-btn{flex:1 1 calc(50% - 6px);justify-content:center}
+ #planToolbar .plan-draw-menu{flex:1 1 auto}
+ #planToolbar .plan-draw-menu>summary{justify-content:center}
+ #planToolbar .plan-draw-options{position:static;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+}
+
+/* ===== Contexte de plan : sélection du niveau en pastilles P2 ===== */
+#planContextBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-context-root,.plan-context-root-select{min-height:40px;padding:7px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--primary-color);font-weight:750}
+.plan-level-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1 1 100%}
+.plan-level-chip{min-width:54px;min-height:42px;padding:7px 13px;border:2px solid var(--level-color);border-radius:999px;background:var(--surface);color:var(--level-color);font-weight:800;font-size:.92rem;cursor:pointer}
+.plan-level-chip.active{background:var(--level-color);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--level-color) 20%,transparent)}
+.plan-context-add,.plan-context-next{min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--primary-color);font-weight:750;cursor:pointer}
+.plan-context-add{border-style:dashed;border-color:var(--accent-color);color:var(--accent-color)}
+.plan-context-next{background:var(--primary-color);color:var(--surface);border-color:var(--primary-color)}
+.plan-context-next:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.plan-level-chips{gap:6px}.plan-level-chip{min-height:44px;padding:7px 11px}}
