@@ -5421,8 +5421,6 @@ const gv = (function () {
         const selected = S.loc ? findNode(S.loc) : null;
         const active = selected && level && selected.id !== level.id ? selected : null;
         const owner = gvAncestorNode(active || level, ['eb', 'ae']);
-        const all = levels().reduce((out, lv) => out.concat(items(lv)), []);
-        const total = all.length, seen = all.filter(done).length;
         // Le compteur principal suit l'EB actuellement sélectionné, pas tous les EB du site.
         const scopeLevels = owner ? levels().filter(lv => {
             const lvOwner = gvAncestorNode(lv, ['eb', 'ae']);
