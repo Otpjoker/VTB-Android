@@ -1014,3 +1014,43 @@ textarea.gv-in{min-height:80px;padding:12px}
 #gvPlanLegend{column-gap:18px;row-gap:12px;padding:10px 6px;align-items:center}
 #gvPlanLegend .gv-leg{gap:9px;min-height:24px;line-height:1.35;white-space:nowrap}
 #gvPlanLegend .gv-leg i{flex:0 0 12px;margin-right:2px}
+
+
+/* Visite guidée tablette portrait — privilégier le plan et faire défiler le contenu */
+@media (min-width: 601px) and (max-width: 899px) and (orientation: portrait) {
+  #gvOverlay.open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(48vh, 52vh) auto;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  #gvBar { grid-column: 1; grid-row: 1; }
+  #gvFoot {
+    grid-column: 1;
+    grid-row: 2;
+    height: auto !important;
+    min-height: 48vh;
+    max-height: none;
+    overflow: visible;
+  }
+  #gvFootHost {
+    min-height: 0;
+    overflow: visible;
+  }
+  #gvFoot #planCanvas {
+    height: 48vh !important;
+    min-height: 320px;
+    max-height: 52vh;
+  }
+  #gvBody {
+    grid-column: 1;
+    grid-row: 3;
+    min-height: 0;
+    overflow: visible;
+  }
+  #gvPlanLegend { display: block; }
+  #gvPlanLegend .gv-leg { margin: 3px 12px 3px 0; }
+}
