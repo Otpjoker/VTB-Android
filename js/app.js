@@ -2383,6 +2383,8 @@
             });
             if (plansData.length === 0) {
                 toolbar.style.display = 'none';
+                const cb = document.getElementById('planContextBar'); if (cb) cb.style.display = 'none';
+                const fb = document.getElementById('planLocalFeedback'); if (fb) { fb.style.display = 'none'; fb.innerHTML = ''; }
                 emptyMsg.style.display = 'block';
                 currentPlanIndex = -1;
                 return;
@@ -2541,7 +2543,7 @@
             logAction('creation_local_plan', nodeId, node.label + ' — ' + plan.name);
             saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
             const fb = document.getElementById('planLocalFeedback');
-            if (fb) fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>';
+            if (fb) { fb.style.display = 'flex'; fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>'; }
             showToast(node.label + ' créé.');
         }
 
@@ -3401,6 +3403,11 @@
                     ctx.fillStyle = a.color || '#071F32';
                     ctx.fillText('📷', bx, by);
                     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+                }
+                if (a.aCompleter) {
+                    const bx = a.x + r * 0.85, by = a.y + r * 0.85, br = 4.5 / scale;
+                    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#FF9F1C'; ctx.fill();
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 / scale; ctx.stroke();
                 }
             }
         }
