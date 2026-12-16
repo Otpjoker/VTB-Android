@@ -1,0 +1,53 @@
+name: Deploy VTB plan preview
+
+on:
+  push:
+    branches:
+      - feature/plan-local-tap
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-plan-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}test/
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout production main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: source-main
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/plan-local-tap
+          path: source-preview
+      - name: Prepare production and preview files
+        run: |
+          mkdir -p site/test
+          cp source-main/index.html source-main/manifest.json source-main/service-worker.js site/
+          cp -R source-main/assets source-main/css source-main/data source-main/js source-main/vendor site/
+          cp source-preview/index.html source-preview/manifest.json source-preview/service-worker.js site/test/
+          cp -R source-preview/assets source-preview/css source-preview/data source-preview/js source-preview/vendor site/test/
+          sed -i "s/const VERSION = '.*';/const VERSION = 'vtb-preview-${GITHUB_SHA::7}';/" site/test/service-worker.js
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
