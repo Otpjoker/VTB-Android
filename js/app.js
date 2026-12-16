@@ -5825,8 +5825,8 @@ const gv = (function () {
             if (nodeOwnGravity(node)) { showToast('Ce local a déjà des anomalies : RAS impossible.', 'error'); return; }
             if (globalFiches.some(g => (g.nodes || []).includes(node.id))) { showToast('Ce local est concerné par une fiche globale : RAS impossible.', 'error'); return; }
             const f = nd(node.id).fields;
-            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif };
-            f.visite_ras = 'oui'; delete f.visite_inaccessible; delete f.visite_inaccessible_motif; logAction('ras', node.id);
+            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif, visite_non_visite: f.visite_non_visite };
+            f.visite_ras = 'oui'; delete f.visite_inaccessible; delete f.visite_inaccessible_motif; delete f.visite_non_visite; logAction('ras', node.id);
             S.last = { type: 'flag', id: node.id, prev };
             refresh(); S.loc = nextTodo(findNode(S.niv), node.id);
             snack(`✅ ${node.label} : RAS enregistré`); render(true);
@@ -5866,6 +5866,7 @@ const gv = (function () {
                 if (l.type === 'flag') {
                     Object.entries(l.prev).forEach(([k, v]) => { if (v === undefined) delete d.fields[k]; else d.fields[k] = v; });
                 } else if (l.type === 'anom') {
+                    if (l.prevNonVisite === undefined) delete d.fields.visite_non_visite; else d.fields.visite_non_visite = l.prevNonVisite;
                     if (l.prevVal === undefined) delete d.fields[l.field]; else d.fields[l.field] = l.prevVal;
                     if (l.crField) { if (l.prevCr === undefined) delete d.fields[l.crField]; else d.fields[l.crField] = l.prevCr; }
                     if (l.delaiField) { if (l.prevDelai === undefined) delete d.fields[l.delaiField]; else d.fields[l.delaiField] = l.prevDelai; }
@@ -5952,9 +5953,9 @@ const gv = (function () {
         save() {
             const c = curCrit(); if (!c || !S.opt) return;
             const d = nd(S.loc);
-            const prevVal = d.fields[c.name], prevObs = d.fields.obs_node, addedPhotos = S.pend.slice();
+            const prevVal = d.fields[c.name], prevObs = d.fields.obs_node, prevNonVisite = d.fields.visite_non_visite, addedPhotos = S.pend.slice();
             const prevCr = d.fields[critKey(c.name)], prevLien = d.fields[lienKey(c.name)], prevDelai = d.fields[c.name + '__delai'];
-            d.fields[c.name] = S.opt; delete d.fields.visite_ras; delete d.fields.visite_inaccessible; delete d.fields.visite_inaccessible_motif;
+            d.fields[c.name] = S.opt; delete d.fields.visite_ras; delete d.fields.visite_inaccessible; delete d.fields.visite_inaccessible_motif; delete d.fields.visite_non_visite;
             if (S.cr && (c.options ? isDisorder(c, S.opt) : true)) d.fields[critKey(c.name)] = S.cr; else delete d.fields[critKey(c.name)];
             if (c.options ? isDisorder(c, S.opt) : true) { if (S.delai) d.fields[c.name + '__delai'] = S.delai; } else delete d.fields[c.name + '__delai'];
             if (S.lien && !(S.lien.n === S.loc && S.lien.f === c.name) && lienTarget(S.lien)) d.fields[lienKey(c.name)] = JSON.stringify(S.lien); // lien vers un autre désordre
@@ -5965,7 +5966,7 @@ const gv = (function () {
             S.saved = { crit: c.critere, val: S.opt, g: c.options ? gravityOf(c, S.opt) : 'orange', cr: S.cr, lien: lienTexts(S.loc, c.name).join(' ; ') };
             logAction('anomalie', S.loc, c.critere + ' : ' + S.opt + (S.cr ? ' (' + critLabel(S.cr) + ')' : ''));
             try { S.saved.pin = trkPlaceAnomaly(S.loc, c.name); } catch (e) { /* épingle facultative */ }
-            S.last = { type: 'anom', id: S.loc, field: c.name, prevVal, prevObs, addedPhotos, prevCr, crField: critKey(c.name), prevLien, lienField: lienKey(c.name), prevDelai, delaiField: c.name + '__delai' };
+            S.last = { type: 'anom', id: S.loc, field: c.name, prevVal, prevObs, prevNonVisite, addedPhotos, prevCr, crField: critKey(c.name), prevLien, lienField: lienKey(c.name), prevDelai, delaiField: c.name + '__delai' };
             resetAnom(); refresh(); go('suite');
         },
         next() { S.loc = nextTodo(findNode(S.niv), S.loc); go('local'); },
