@@ -2343,7 +2343,7 @@
         let planPinchStartDist = null, planPinchStartScale = null;
         let planDragStart = null;
         let planDrawingAnnot = null;
-        let planMinScale = 0.2, planMaxScale = 6, planTap = null, planPinch = null, planMoving = null;
+        let planMinScale = 0.2, planMaxScale = 6, planTap = null, planPinch = null, planMoving = null, roomLongPressTimer = null;
         const planDpr = () => Math.min(window.devicePixelRatio || 1, 2.5);
 
         // --- Collecte des observations (désordres) pour suggestion auto + synthèse PDF ---
@@ -2882,7 +2882,18 @@
             // Marqueur / texte / suppression : l'action part au RELÂCHEMENT d'un simple toucher (pas d'un glissement
             // ni d'un pincement) ; un glissement à un doigt déplace le plan.
             if (['delete', 'marker', 'room', 'text', 'trk'].includes(planTool)) {
-                planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w };
+                const roomHit = planTool === 'room' ? (plansData[currentPlanIndex].annotations || []).find(a => a.id === hitTestAnnotation(world.x, world.y) && a.type === 'marker' && a.markerKind === 'room') : null;
+                planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w, roomHitId: roomHit && roomHit.id };
+                if (roomHit) {
+                    const pointerId = e.pointerId, annotationId = roomHit.id, startX = world.x, startY = world.y;
+                    roomLongPressTimer = window.setTimeout(() => {
+                        if (planTap && planTap.id === pointerId && !planTap.moved) {
+                            planTap = null;
+                            planMoving = { id: annotationId, lx: startX, ly: startY, moved: false, longPressed: true };
+                        }
+                        roomLongPressTimer = null;
+                    }, 500);
+                }
                 return;
             }
             if (['line', 'rect', 'arrow', 'circle'].includes(planTool)) {
@@ -2953,12 +2964,14 @@
         }
 
         async function onPlanPointerUp(e) {
+            if (roomLongPressTimer) { clearTimeout(roomLongPressTimer); roomLongPressTimer = null; }
             planPointers.delete(e.pointerId);
             if (planPointers.size < 2) { planPinchStartDist = null; planPinch = null; }
             planDragStart = null;
             if (planMoving) {
                 const m = planMoving; planMoving = null;
                 if (m.moved) { const p = plansData[currentPlanIndex]; const a = p && (p.annotations || []).find(x => x.id === m.id); if (a && a.markerKind === 'room' && planImageEl && planImageEl.naturalWidth) { a.xRatio = Math.max(0, Math.min(1, a.x / planImageEl.naturalWidth)); a.yRatio = Math.max(0, Math.min(1, a.y / planImageEl.naturalHeight)); } if (p) logAction('deplacement_dessin', null, p.name); saveDataDebounced(true); renderAnnotationList(); }
+                else if (m.longPressed) { const p = plansData[currentPlanIndex], a = p && (p.annotations || []).find(x => x.id === m.id); if (a) showPlanRoomCard(a); }
                 return;
             }
             if (planTap && planTap.id === e.pointerId) {
