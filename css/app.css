@@ -918,7 +918,7 @@ textarea.gv-in{min-height:80px;padding:12px}
 #gvPlanLegend summary{font-weight:700;cursor:pointer;min-height:32px}
 #gvPlanLegend .gv-leg{display:inline-flex;align-items:center;gap:5px}
 #gvPlanLegend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #64748b}
-#gvPlanLegend .todo i{background:#94A3B8}#gvPlanLegend .ras i{background:#16A34A}#gvPlanLegend .orange i{background:#F59E0B}#gvPlanLegend .red i{background:#DC2626}#gvPlanLegend .inacc i{background:repeating-linear-gradient(135deg,#CBD5E1 0 3px,#64748B 3px 4px)}
+#gvPlanLegend .todo i{background:#94A3B8}#gvPlanLegend .nonvisit i{background:#64748B}#gvPlanLegend .ras i{background:#16A34A}#gvPlanLegend .orange i{background:#F59E0B}#gvPlanLegend .red i{background:#DC2626}#gvPlanLegend .inacc i{background:repeating-linear-gradient(135deg,#CBD5E1 0 3px,#64748B 3px 4px)}
 .gv-level-pills{display:flex;gap:7px;overflow-x:auto;padding:2px 0 8px;margin-bottom:6px;scrollbar-width:thin}
 .gv-level-pill{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid #cbd5e1;border-radius:22px;background:var(--surface);color:var(--primary-color);font-weight:700}
 .gv-level-pill.active{background:var(--primary-color);border-color:var(--primary-color);color:#fff}
