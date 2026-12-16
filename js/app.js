@@ -2447,6 +2447,12 @@
             plan.ctx = { ebId: ebId || null, niveauId: levelId || null };
             saveDataDebounced(true); renderPlanContextBar();
         }
+        function planLevelColor(node) {
+            if (!node) return '#64748b';
+            if (node.type === 'cave' || /^N-/i.test(node.label || '')) return '#8B5CF6';
+            if (/^RDC$/i.test(node.label || '')) return '#3553CF';
+            return '#0E8A6A';
+        }
         function renderPlanContextBar() {
             const bar = document.getElementById('planContextBar');
             if (!bar) return;
@@ -2459,11 +2465,13 @@
             const levels = eb && eb.type !== 'ae' ? planLevelNodes(eb) : [];
             const level = levels.find(n => n.id === (plan.ctx && plan.ctx.niveauId));
             const esc = escapeHtml;
-            const rootOptions = roots.map(n => '<option value="' + esc(n.id) + '"' + (eb && n.id === eb.id ? ' selected' : '') + '>' + esc(planContextLabel(n)) + '</option>').join('');
-            const levelOptions = levels.map(n => '<option value="' + esc(n.id) + '"' + (level && n.id === level.id ? ' selected' : '') + '>' + esc(n.label) + '</option>').join('');
-            bar.innerHTML = '<span class="plan-context-pin">📍</span><select aria-label="Élément du plan" onchange="planContextEBChanged(this.value)" style="min-width:110px;max-width:45%"><option value="">Choisir EB / AE</option>' + rootOptions + '</select>'
-                + (eb && eb.type !== 'ae' ? '<select aria-label="Niveau du plan" onchange="planContextLevelChanged(this.value)" style="min-width:90px;max-width:30%"><option value="">Choisir niveau</option>' + levelOptions + '</select><button type="button" class="plan-context-add" onclick="addPlanLevel()">＋ Niveau</button><button type="button" class="plan-context-next" onclick="nextPlanLevel()">Niveau suivant ▸</button>' : '')
-                + '<span class="plan-context-current">' + esc(planContextLabel(eb)) + (level ? ' · ' + esc(level.label) : '') + '</span>';
+            const rootControl = roots.length > 1
+                ? '<select class="plan-context-root-select" aria-label="Élément du plan" onchange="planContextEBChanged(this.value)">' + roots.map(n => '<option value="' + esc(n.id) + '"' + (eb && n.id === eb.id ? ' selected' : '') + '>' + esc((n.type === 'ae' ? 'AE · ' : 'EB · ') + planContextLabel(n)) + '</option>').join('') + '</select>'
+                : '<span class="plan-context-root">' + esc(eb ? (eb.type === 'ae' ? 'AE · ' : 'EB · ') + planContextLabel(eb) : 'Choisir EB / AE') + '</span>';
+            const levelChips = levels.map(n => '<button type="button" class="plan-level-chip' + (level && n.id === level.id ? ' active' : '') + '" style="--level-color:' + planLevelColor(n) + '" onclick="planContextLevelChanged(\'' + esc(n.id) + '\')" aria-pressed="' + (level && n.id === level.id ? 'true' : 'false') + '">' + esc(n.label) + '</button>').join('');
+            bar.innerHTML = '<span class="plan-context-pin">📍</span>' + rootControl
+                + (eb && eb.type !== 'ae' ? '<div class="plan-level-chips" role="group" aria-label="Niveau du plan">' + levelChips + '<button type="button" class="plan-context-add" onclick="addPlanLevel()" aria-label="Ajouter un niveau">＋ Niveau</button><button type="button" class="plan-context-next" onclick="nextPlanLevel()" ' + (levels.length ? '' : 'disabled') + '>Niveau suivant ▸</button></div>' : '')
+                + (level ? '<span class="plan-context-current">' + esc(level.label) + '</span>' : '');
         }
         function planContextEBChanged(id) {
             const eb = planRootNodes().find(n => n.id === id);
@@ -2613,13 +2621,32 @@
             const xr = Math.max(0, Math.min(1, x / planImageEl.naturalWidth));
             const yr = Math.max(0, Math.min(1, y / planImageEl.naturalHeight));
             plan.annotations = plan.annotations || [];
-            plan.annotations.push({ id: annotationId, type: 'marker', markerKind: 'room', color: markerColor, x, y, xRatio: xr, yRatio: yr, num: number, link: node.label, nodeId, roomLabel: node.label, aCompleter: true });
+            const annotation = { id: annotationId, type: 'marker', markerKind: 'room', color: markerColor, x, y, xRatio: xr, yRatio: yr, num: number, link: node.label, nodeId, roomLabel: node.label, aCompleter: true };
+            plan.annotations.push(annotation);
             lastPlanLocalCreation = { planId: plan.id, parentId: parent.id, nodeId, annotationId };
             logAction('creation_local_plan', nodeId, node.label + ' — ' + plan.name);
             saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
             const fb = document.getElementById('planLocalFeedback');
             if (fb) { fb.style.display = 'flex'; fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>'; window.setTimeout(() => { if (fb && lastPlanLocalCreation && lastPlanLocalCreation.nodeId === nodeId) fb.style.display = 'none'; }, 4000); }
             showToast(node.label + ' créé.');
+
+            // Le local existe déjà avant l'ouverture de la bottom-sheet : Annuler conserve « Local N ».
+            const suggestedName = await uiPrompt('Nommer ce local (facultatif) :', {
+                chips: ['Bureau', 'Sanitaires', 'Circulation', 'Local technique', 'Stockage'],
+                placeholder: 'Autre nom…',
+                maxLength: 80,
+                okLabel: 'Valider'
+            });
+            const finalName = String(suggestedName || '').trim();
+            if (finalName) {
+                node.label = finalName;
+                annotation.roomLabel = finalName;
+                annotation.link = finalName;
+                annotation.aCompleter = false;
+                logAction('renommage', node.id, 'Local depuis le plan : ' + finalName);
+                saveData(); renderTree(); redrawPlan(); renderAnnotationList();
+                showToast('Local nommé : ' + finalName);
+            }
         }
 
         // Import d'un plan : image, ou PDF (chaque page est rendue en image via PDF.js, 10 pages max).
@@ -2713,7 +2740,14 @@
         function setPlanTool(tool) {
             planTool = tool;
             if (tool !== 'room') pendingRoomMarkerId = null;
-            document.querySelectorAll('.plan-tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+            document.querySelectorAll('#planToolbar [data-tool]').forEach(b => {
+                const active = b.dataset.tool === tool;
+                b.classList.toggle('active', active);
+                b.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            const menu = document.getElementById('planDrawMenu');
+            const drawingTools = ['line', 'rect', 'circle', 'arrow', 'pencil', 'text', 'move', 'delete'];
+            if (menu) menu.classList.toggle('has-active', drawingTools.includes(tool));
         }
         function setPlanColor(color, el) {
             planColor = color;
