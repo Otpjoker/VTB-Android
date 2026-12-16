@@ -1016,40 +1016,65 @@ textarea.gv-in{min-height:80px;padding:12px}
 #gvPlanLegend .gv-leg i{flex:0 0 12px;margin-right:2px}
 
 
-/* Visite guidée tablette portrait — privilégier le plan et faire défiler le contenu */
+/* Visite guidée tablette portrait — une seule page défilante, du bandeau jusqu'au formulaire */
 @media (min-width: 601px) and (max-width: 899px) and (orientation: portrait) {
   #gvOverlay.open {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(48vh, 52vh) auto;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    height: 100vh;
+    height: 100dvh;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
   }
-  #gvBar { grid-column: 1; grid-row: 1; }
+  /* Le bandeau du haut défile lui aussi : rien ne reste bloqué à l'écran. */
+  #gvBar { flex: 0 0 auto; }
   #gvFoot {
-    grid-column: 1;
-    grid-row: 2;
+    position: relative;
+    inset: auto;
+    flex: 0 0 auto;
+    width: 100%;
     height: auto !important;
-    min-height: 48vh;
+    min-height: 0;
     max-height: none;
     overflow: visible;
   }
+  #gvFootGrip { display: none; }
   #gvFootHost {
+    flex: 0 0 auto;
     min-height: 0;
     overflow: visible;
   }
   #gvFoot #planCanvas {
-    height: 48vh !important;
-    min-height: 320px;
-    max-height: 52vh;
+    height: 44vh !important;
+    min-height: 280px;
+    max-height: 48vh;
+  }
+  #gvFoot.edit {
+    position: relative !important;
+    inset: auto !important;
+    flex: 0 0 auto !important;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  #gvFoot.edit #gvFootHost {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+  #gvFoot.edit #planCanvas {
+    height: 44vh !important;
+    min-height: 280px;
+    max-height: 48vh;
   }
   #gvBody {
-    grid-column: 1;
-    grid-row: 3;
+    flex: 0 0 auto;
     min-height: 0;
     overflow: visible;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom,0px));
   }
   #gvPlanLegend { display: block; }
   #gvPlanLegend .gv-leg { margin: 3px 12px 3px 0; }
