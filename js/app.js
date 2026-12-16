@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.25';
+        const VTB_VERSION = '1.1.26';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -5329,18 +5329,16 @@ const gv = (function () {
     }
 
     function bar() {
-        const site = ($('f_etablissement').value || '').trim() || 'Site non défini';
-        const lv = S.niv ? findNode(S.niv) : null, n = S.loc ? findNode(S.loc) : null;
-        let h = `<span class="gv-c" onclick="gv.crumb('site')">${esc(site)}</span>`;
-        if (lv) h += `<span class="gv-sep">›</span><span class="gv-c" onclick="gv.crumb('niv')">${esc(lv.label)}</span>`;
-        if (lv && n && n.id !== lv.id) h += `<span class="gv-sep">›</span><span><b>${esc(nm(lv, n))}</b></span>`;
-        $('gvCrumb').innerHTML = h;
-        const nivBtn = $('gvNiv'); if (nivBtn) nivBtn.style.display = S.niv ? '' : 'none';
-        const s = stats(); $('gvStat').textContent = `${s.seen} vus · ${s.an} ⚠️`;
+        const labels = { niveau: 'Choix du niveau', local: 'Inspection des locaux', anom: 'Signalement d’anomalie', suite: 'Anomalie enregistrée' };
+        $('gvCrumb').innerHTML = '<span class="gv-bar-title">Visite guidée</span><span class="gv-bar-section">' + labels[S.screen] + '</span>';
+        const nivBtn = $('gvNiv');
+        if (nivBtn) { nivBtn.style.display = S.niv ? '' : 'none'; nivBtn.textContent = 'Changer de niveau'; }
+        const s = stats(), total = levels().reduce((v, lv) => v + items(lv).length, 0);
+        $('gvStat').textContent = `${s.seen}/${total} · ${s.an} anomalie(s)`;
     }
     function render(reset) {
         const b = $('gvBody'), t = b.scrollTop;
-        b.innerHTML = { niveau: vNiveau, local: vLocal, anom: vAnom, suite: vSuite }[S.screen]();
+        b.innerHTML = gvWhereCard() + { niveau: vNiveau, local: vLocal, anom: vAnom, suite: vSuite }[S.screen]();
         b.scrollTop = reset ? 0 : t;
         bar();
         try { redrawPlan(); } catch (e) { /* plan pas encore initialisé */ }
@@ -5370,6 +5368,58 @@ const gv = (function () {
         const owner = gvAncestorLabel(level, ['eb', 'ae']);
         return owner ? owner + ' — ' + level.label : level.label;
     }
+    function gvAncestorNode(node, types) {
+        let result = null;
+        function walk(current, ancestors) {
+            if (!current || result) return;
+            if (current.id === node.id) {
+                for (let i = ancestors.length - 1; i >= 0; i--) {
+                    if (types.includes(ancestors[i].type)) { result = ancestors[i]; break; }
+                }
+                return;
+            }
+            (current.children || []).forEach(child => walk(child, ancestors.concat(current)));
+        }
+        walk(structureTree || defaultTree(), []);
+        return result;
+    }
+    function gvPlaceStatus(node) {
+        if (!node) return { label: 'Non sélectionné', kind: 'muted' };
+        const f = ((nodeData[node.id] || {}).fields) || {};
+        const g = nodeGravity(node);
+        if (f.visite_inaccessible) return { label: 'Inaccessible', kind: 'inacc' };
+        if (g === 'red') return { label: 'Non satisfaisant', kind: 'red' };
+        if (g === 'orange') return { label: 'À surveiller', kind: 'orange' };
+        if (f.visite_ras) return { label: 'RAS', kind: 'ras' };
+        if (done(node)) return { label: 'Renseigné', kind: 'filled' };
+        return { label: 'À visiter', kind: 'todo' };
+    }
+    function gvWhereCard() {
+        const site = ($('f_etablissement').value || '').trim() || 'Site non défini';
+        const level = S.niv ? findNode(S.niv) : null;
+        const selected = S.loc ? findNode(S.loc) : null;
+        const active = selected && level && selected.id !== level.id ? selected : null;
+        const owner = gvAncestorNode(active || level, ['eb', 'ae']);
+        const all = levels().reduce((out, lv) => out.concat(items(lv)), []);
+        const total = all.length, seen = all.filter(done).length;
+        const levelItems = level ? items(level) : [];
+        const levelTotal = levelItems.length, levelSeen = levelItems.filter(done).length;
+        const pct = total ? Math.round(seen * 100 / total) : 0;
+        const place = active ? gvPlaceStatus(active) : null;
+        let h = '<section class="gv-where" aria-label="Votre position dans la visite">';
+        h += '<div class="gv-where-head"><div class="gv-where-site"><span class="gv-where-kicker">VOUS ÊTES ICI</span><strong>' + esc(site) + '</strong></div>';
+        h += '<div class="gv-where-total"><strong>' + seen + '<i>/</i>' + total + '</strong><small>locaux renseignés</small></div></div>';
+        h += '<div class="gv-where-path"><div class="gv-where-step"><small>ÉLÉMENT</small><strong>' + esc(owner ? owner.label : 'À identifier') + '</strong></div><span class="gv-where-sep">›</span><div class="gv-where-step"><small>NIVEAU</small><strong>' + esc(level ? level.label : 'À choisir') + '</strong></div></div>';
+        h += '<div class="gv-where-current"><div class="gv-where-current-label">LOCAL / ESPACE ACTUEL</div>';
+        h += active ? '<div class="gv-where-current-row"><strong>' + esc(nm(level, active)) + '</strong><span class="gv-where-status ' + place.kind + '">' + esc(place.label) + '</span></div>'
+            : '<strong class="gv-where-no-local">' + (level ? 'Aucun local sélectionné' : 'Sélectionnez un niveau pour commencer') + '</strong>';
+        h += '</div>';
+        h += '<div class="gv-where-progress"><div class="gv-where-progress-label"><span>Avancement de la visite</span><b>' + seen + ' / ' + total + '</b></div><div class="gv-where-track"><span style="width:' + pct + '%"></span></div>';
+        if (level) h += '<small>' + levelSeen + ' / ' + levelTotal + ' éléments renseignés dans ce niveau</small>';
+        h += '</div></section>';
+        return h;
+    }
+
     function gvSceneLabel(scene) {
         const local = gvAncestorLabel(scene, ['zone', 'escalier']);
         return local ? local + ' — ' + scene.label : scene.label;
@@ -5386,23 +5436,16 @@ const gv = (function () {
     }
     function vLocal() {
         const lv = findNode(S.niv), l = items(lv);
-        const seen = l.filter(done).length, total = l.length, pct = total ? Math.round(seen / total * 100) : 0;
-        let h = `<h2 class="gv-h">${TYPE_ICONS[lv.type]} ${esc(lv.label)} — quel local ?</h2>`;
-        const allLevels=levels(), globalSeen=allLevels.reduce((s,l)=>s+items(l).filter(done).length,0), globalTotal=allLevels.reduce((s,l)=>s+items(l).length,0);
-        h += '<div class="gv-level-pills" role="group" aria-label="Changer de niveau">' + allLevels.map(level=>`<button type="button" class="gv-level-pill ${level.id===S.niv?'active':''}" onclick="gv.pickNiv('${level.id}')">${esc(level.label)}</button>`).join('') + '</div>';
-        h += `<div class="gv-global-progress"><span>${globalSeen}/${globalTotal} vus au total</span><div class="gv-progress"><div class="gv-progress-bar" style="width:${globalTotal?Math.round(globalSeen/globalTotal*100):0}%"></div></div></div>`;
-        h += `<div class="gv-progress"><div class="gv-progress-bar" style="width:${pct}%"></div></div><div class="gv-progress-label">${seen}/${total} locaux vus</div>`;
-        h += '<div class="gv-chips">' + l.map(n =>
-            `<button type="button" class="gv-chip ${S.loc === n.id ? 'on' : ''} ${done(n) ? '' : 'gv-todo'}" onclick="gv.pickLoc('${n.id}')">${status(n)} ${esc(nm(lv, n))}</button>`).join('') + '</div>';
-        if (l.every(done)) h += '<p style="color:var(--success-text);font-weight:700">✅ Tout ce niveau a été vu.</p>';
-        if (S.resume && S.resume !== S.loc && findNode(S.resume)) h += `<button type="button" class="gv-btn gv-dark" onclick="gv.pickLoc('${S.resume}')">↩ Reprendre : ${esc(nm(lv, findNode(S.resume)))}</button>`;
+        let h = '<h2 class="gv-h">Choisir un local</h2>';
+        h += '<details class="gv-room-list"><summary>Parcourir les locaux (' + l.length + ')</summary><div class="gv-chips">' + l.map(n =>
+            `<button type="button" class="gv-chip ${S.loc === n.id ? 'on' : ''} ${done(n) ? '' : 'gv-todo'}" onclick="gv.pickLoc('${n.id}')">${status(n)} ${esc(nm(lv, n))}</button>`).join('') + '</div></details>';
+        if (l.every(done)) h += '<p class="gv-all-done">✅ Tous les éléments de ce niveau ont été renseignés.</p>';
         const dis = S.loc ? '' : 'disabled';
         h += `<button type="button" class="gv-btn gv-ok" ${dis} onclick="gv.ras()">✔ Aucun désordre significatif (RAS)</button>`;
         h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Local inaccessible / non visité</button>`;
         h += `<div class="gv-split">` + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>` + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷` + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label></div>`;
         h += globalBtn();
-        h += `<button type="button" id="gvShowPlanBtn" class="gv-link" onclick="gv.showPlan()">${S.planVisible ? "🗺️ Masquer le plan" : "🗺️ Afficher le plan"}</button>`; if (!S.loc) h += '<p style="color:var(--text-muted);text-align:center">Touchez le local ci-dessus pour l\'évaluer.</p>';
-        h += '<button type="button" class="gv-link" onclick="gv.crumb(\'niv\')">🏬 Changer de niveau</button>' + editLink;
+        h += editLink;
         return h;
     }
     function vAnom() {
