@@ -2499,6 +2499,43 @@
             setPlanContext(eb.id, next.id);
             showToast('Niveau : ' + next.label);
         }
+
+        async function choosePlanContextForTap(plan) {
+            const roots = planRootNodes();
+            if (!roots.length) { showToast('Ajoutez d’abord un EB ou une aire extérieure dans le Cheminement VTB.', 'error'); return null; }
+            let eb = roots.find(n => n.id === (plan.ctx && plan.ctx.ebId));
+            if (!eb) {
+                if (roots.length === 1) eb = roots[0];
+                else {
+                    const labels = roots.map(n => (n.type === 'ae' ? 'AE · ' : 'EB · ') + planContextLabel(n));
+                    const picked = await uiPrompt('Sur quel élément se trouve ce plan ?', { chips: labels, placeholder: 'Choisir un EB / une aire', maxLength: 80, okLabel: 'Continuer' });
+                    const ix = labels.indexOf(picked);
+                    if (ix < 0) return null;
+                    eb = roots[ix];
+                }
+            }
+            if (eb.type === 'ae') { plan.ctx = { ebId: eb.id, niveauId: null }; saveDataDebounced(true); renderPlanContextBar(); return eb; }
+            const levels = planLevelNodes(eb);
+            let level = levels.find(n => n.id === (plan.ctx && plan.ctx.niveauId)) || planLevelFromName(plan.name, levels);
+            if (!level && levels.length === 1) level = levels[0];
+            if (!level && levels.length > 1) {
+                const picked = await uiPrompt('À quel niveau se trouve ce plan ?', { chips: levels.map(n => n.label), placeholder: 'Choisir un niveau', maxLength: 20, okLabel: 'Continuer' });
+                level = levels.find(n => n.label === picked);
+            }
+            if (!level && levels.length === 0) {
+                const picked = await uiPrompt('Aucun niveau n’existe sous cet EB. Créer le niveau du plan ?', { chips: ['RDC', 'N+1', 'N-1'], placeholder: 'Ex. : N+2', maxLength: 12, okLabel: 'Créer' });
+                const label = String(picked || '').trim().toUpperCase().replace(/\s+/g, '');
+                if (!/^(RDC|N\+\d+|N-\d+)$/.test(label)) return null;
+                const type = label.startsWith('N-') ? 'cave' : 'etage';
+                addNode(eb.id, type, label, label);
+                level = (eb.children || []).find(n => n.label === label);
+            }
+            if (!level) return null;
+            plan.ctx = { ebId: eb.id, niveauId: level.id };
+            saveDataDebounced(true); renderPlanContextBar();
+            return level;
+        }
+
         let lastPlanLocalCreation = null;
         function undoPlanLocalCreation() {
             const last = lastPlanLocalCreation; if (!last) return;
@@ -2516,15 +2553,14 @@
             if (!nodeId || !findNode(nodeId)) return;
             openNodeForm(nodeId);
         }
-        function createLocalFromPlan(x, y) {
+        async function createLocalFromPlan(x, y) {
             const plan = plansData[currentPlanIndex];
             if (!plan || !planImageEl || !planImageEl.naturalWidth || !planImageEl.naturalHeight) return;
             ensurePlanContext(plan);
-            const ctx = plan.ctx || {};
-            const parent = findNode(ctx.niveauId || ctx.ebId);
+            let parent = findNode((plan.ctx && (plan.ctx.niveauId || plan.ctx.ebId)) || null);
             if (!parent || (parent.type !== 'ae' && !['etage', 'cave'].includes(parent.type))) {
-                showToast('Choisissez un EB / une aire extérieure et un niveau dans la barre du plan.', 'error');
-                renderPlanContextBar(); return;
+                parent = await choosePlanContextForTap(plan);
+                if (!parent) return;
             }
             const hitId = hitTestAnnotation(x, y);
             const hit = (plan.annotations || []).find(a => a.id === hitId && a.type === 'marker' && a.markerKind === 'room');
@@ -2893,7 +2929,7 @@
                     const world = toWorld(t.px, t.py);
                     if (t.tool === 'trk') trkTap(world.x, world.y);
                     else if (t.tool === 'marker') addMarkerAt(world.x, world.y);
-                    else if (t.tool === 'room') createLocalFromPlan(world.x, world.y);
+                    else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y);
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
                         if (hitId) { deleteAnnotation(hitId); showToast('Élément supprimé'); }
