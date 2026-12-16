@@ -2607,12 +2607,13 @@
                 return match ? Math.max(m, Number(match[1])) : m;
             }, 0);
             const number = max + 1, nodeId = newNodeId(), annotationId = 'a' + Date.now() + Math.floor(Math.random() * 1000);
+            const markerColor = parent.type === 'ae' ? '#D97706' : parent.type === 'cave' ? '#8B5CF6' : /^RDC$/i.test(parent.label) ? '#3553CF' : '#0E8A6A';
             const node = { id: nodeId, type: 'zone', label: 'Local ' + number, collapsed: false, children: [] };
             parent.children = parent.children || []; parent.children.push(node); parent.collapsed = false;
             const xr = Math.max(0, Math.min(1, x / planImageEl.naturalWidth));
             const yr = Math.max(0, Math.min(1, y / planImageEl.naturalHeight));
             plan.annotations = plan.annotations || [];
-            plan.annotations.push({ id: annotationId, type: 'marker', markerKind: 'room', color: '#3553CF', x, y, xRatio: xr, yRatio: yr, num: number, link: node.label, nodeId, roomLabel: node.label, aCompleter: true });
+            plan.annotations.push({ id: annotationId, type: 'marker', markerKind: 'room', color: markerColor, x, y, xRatio: xr, yRatio: yr, num: number, link: node.label, nodeId, roomLabel: node.label, aCompleter: true });
             lastPlanLocalCreation = { planId: plan.id, parentId: parent.id, nodeId, annotationId };
             logAction('creation_local_plan', nodeId, node.label + ' — ' + plan.name);
             saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
@@ -2969,7 +2970,7 @@
                     else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y);
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
-                        if (hitId) { await deleteAnnotation(hitId); showToast('Élément supprimé'); }
+                        if (hitId && await deleteAnnotation(hitId)) showToast('Élément supprimé');
                     } else if (t.tool === 'text') {
                         const txt = await uiPrompt('Texte à afficher sur le plan :', { placeholder: 'Ex. : fissure, infiltration…', maxLength: 120, okLabel: 'Poser' });
                         if (txt && txt.trim()) addTextAt(world.x, world.y, txt.trim(), t.w);
@@ -3903,7 +3904,7 @@
                     const hasPhotos = (nd.photos || []).length > 0 || Object.values(nd.critPhotos || {}).some(v => Array.isArray(v) && v.length);
                     const hasChildren = (node.children || []).length > 0;
                     if (hasFields || hasPhotos || hasChildren) {
-                        if (!(await uiConfirm('Ce local contient des données ou des sous-locaux. Supprimer uniquement son repère du plan ?', { okLabel: 'Détacher le repère', danger: true }))) return;
+                        if (!(await uiConfirm('Ce local contient des données ou des sous-locaux. Supprimer uniquement son repère du plan ?', { okLabel: 'Détacher le repère', danger: true }))) return false;
                     } else {
                         let parent = null;
                         (function walk(n) { (n.children || []).forEach(c => { if (c.id === node.id) parent = n; else if (!parent) walk(c); }); })(structureTree);
@@ -3920,6 +3921,7 @@
             saveDataDebounced(true);
             redrawPlan();
             renderAnnotationList();
+            return true;
         }
 
         // --- EXPORT / IMPORT JSON ---
