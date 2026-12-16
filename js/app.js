@@ -2394,12 +2394,155 @@
             if (!planCanvas) initPlanCanvasEvents();
             loadPlanCanvas();
             renderAnnotationList();
+            renderPlanContextBar();
         }
 
         function selectPlan(idxStr) {
             trkStop(); currentPlanIndex = parseInt(idxStr, 10);
             loadPlanCanvas();
             renderAnnotationList();
+            renderPlanContextBar();
+        }
+
+
+        // --- Préparation rapide du cheminement depuis le plan ---
+        function planRootNodes() {
+            return (structureTree && structureTree.children || []).filter(n => n.type === 'eb' || n.type === 'ae');
+        }
+        function planLevelNodes(eb) {
+            return (eb && eb.children || []).filter(n => ['etage', 'cave'].includes(n.type));
+        }
+        function planLevelFromName(name, levels) {
+            const m = String(name || '').match(/(^|[^A-Z0-9])(RDC|N\+\s*\d+|N-\s*\d+)(?=$|[^A-Z0-9])/i);
+            if (!m) return null;
+            const wanted = m[2].replace(/\s+/g, '').toUpperCase();
+            return levels.find(n => String(n.label || '').replace(/\s+/g, '').toUpperCase() === wanted) || null;
+        }
+        function planContextLabel(node) {
+            if (!node) return 'Non défini';
+            if (node.type === 'ae') return node.label || 'Aire extérieure';
+            const m = String(node.label || '').match(/EB\s*0*\d+/i);
+            return m ? m[0].replace(/\s+/g, '') : String(node.label || '').split(':')[0].trim();
+        }
+        function ensurePlanContext(plan) {
+            if (!plan) return;
+            plan.ctx = plan.ctx || { ebId: null, niveauId: null };
+            const roots = planRootNodes();
+            let eb = roots.find(n => n.id === plan.ctx.ebId);
+            if (!eb && roots.length === 1) eb = roots[0];
+            if (!eb) return;
+            plan.ctx.ebId = eb.id;
+            if (eb.type === 'ae') { plan.ctx.niveauId = null; return; }
+            const levels = planLevelNodes(eb);
+            let level = levels.find(n => n.id === plan.ctx.niveauId);
+            if (!level) level = planLevelFromName(plan.name, levels);
+            if (!level && levels.length === 1) level = levels[0];
+            plan.ctx.niveauId = level ? level.id : null;
+        }
+        function setPlanContext(ebId, levelId) {
+            const plan = plansData[currentPlanIndex]; if (!plan) return;
+            plan.ctx = { ebId: ebId || null, niveauId: levelId || null };
+            saveDataDebounced(true); renderPlanContextBar();
+        }
+        function renderPlanContextBar() {
+            const bar = document.getElementById('planContextBar');
+            if (!bar) return;
+            const plan = plansData[currentPlanIndex];
+            if (!plan) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
+            bar.style.display = 'flex';
+            ensurePlanContext(plan);
+            const roots = planRootNodes();
+            const eb = roots.find(n => n.id === (plan.ctx && plan.ctx.ebId));
+            const levels = eb && eb.type !== 'ae' ? planLevelNodes(eb) : [];
+            const level = levels.find(n => n.id === (plan.ctx && plan.ctx.niveauId));
+            const esc = escapeHtml;
+            const rootOptions = roots.map(n => '<option value="' + esc(n.id) + '"' + (eb && n.id === eb.id ? ' selected' : '') + '>' + esc(planContextLabel(n)) + '</option>').join('');
+            const levelOptions = levels.map(n => '<option value="' + esc(n.id) + '"' + (level && n.id === level.id ? ' selected' : '') + '>' + esc(n.label) + '</option>').join('');
+            bar.innerHTML = '<span class="plan-context-pin">📍</span><select aria-label="Élément du plan" onchange="planContextEBChanged(this.value)" style="min-width:110px;max-width:45%"><option value="">Choisir EB / AE</option>' + rootOptions + '</select>'
+                + (eb && eb.type !== 'ae' ? '<select aria-label="Niveau du plan" onchange="planContextLevelChanged(this.value)" style="min-width:90px;max-width:30%"><option value="">Choisir niveau</option>' + levelOptions + '</select><button type="button" class="plan-context-add" onclick="addPlanLevel()">＋ Niveau</button><button type="button" class="plan-context-next" onclick="nextPlanLevel()">Niveau suivant ▸</button>' : '')
+                + '<span class="plan-context-current">' + esc(planContextLabel(eb)) + (level ? ' · ' + esc(level.label) : '') + '</span>';
+        }
+        function planContextEBChanged(id) {
+            const eb = planRootNodes().find(n => n.id === id);
+            const levels = planLevelNodes(eb);
+            setPlanContext(id, eb && eb.type === 'eb' && levels.length ? levels[0].id : null);
+        }
+        function planContextLevelChanged(id) {
+            const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
+            if (eb && planLevelNodes(eb).some(n => n.id === id)) setPlanContext(eb.id, id);
+        }
+        async function addPlanLevel() {
+            const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
+            if (!eb || eb.type !== 'eb') return;
+            const levels = planLevelNodes(eb);
+            const v = await uiPrompt('Nom du niveau :', { chips: ['RDC', 'N+1', 'N+2', 'N-1'], placeholder: 'Ex. : N+3', maxLength: 12, okLabel: 'Créer' });
+            if (!v) return;
+            const label = v.trim().toUpperCase().replace(/\s+/g, '');
+            if (!/^(RDC|N\+\d+|N-\d+)$/.test(label)) { showToast('Format attendu : RDC, N+1 ou N-1.', 'error'); return; }
+            const existing = levels.find(n => n.label.toUpperCase() === label);
+            if (existing) { setPlanContext(eb.id, existing.id); showToast('Ce niveau existe déjà.'); return; }
+            const type = label.startsWith('N-') ? 'cave' : 'etage';
+            addNode(eb.id, type, label, label);
+            const created = (eb.children || []).find(n => n.label === label);
+            if (created) setPlanContext(eb.id, created.id);
+        }
+        function nextPlanLevel() {
+            const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
+            if (!eb || eb.type !== 'eb') return;
+            const levels = planLevelNodes(eb);
+            if (!levels.length) return;
+            const idx = levels.findIndex(n => n.id === (plan.ctx && plan.ctx.niveauId));
+            const next = levels[(idx + 1 + levels.length) % levels.length];
+            setPlanContext(eb.id, next.id);
+            showToast('Niveau : ' + next.label);
+        }
+        let lastPlanLocalCreation = null;
+        function undoPlanLocalCreation() {
+            const last = lastPlanLocalCreation; if (!last) return;
+            const plan = plansData.find(p => p.id === last.planId);
+            const parent = findNode(last.parentId);
+            if (plan) plan.annotations = (plan.annotations || []).filter(a => a.id !== last.annotationId);
+            if (parent) parent.children = (parent.children || []).filter(n => n.id !== last.nodeId);
+            delete nodeData[last.nodeId];
+            lastPlanLocalCreation = null;
+            saveData(); renderTree(); redrawPlan(); renderAnnotationList();
+            const fb = document.getElementById('planLocalFeedback'); if (fb) fb.innerHTML = '';
+            showToast('Dernier local annulé.');
+        }
+        function openPlanRoomMarker(nodeId) {
+            if (!nodeId || !findNode(nodeId)) return;
+            openNodeForm(nodeId);
+        }
+        function createLocalFromPlan(x, y) {
+            const plan = plansData[currentPlanIndex];
+            if (!plan || !planImageEl || !planImageEl.naturalWidth || !planImageEl.naturalHeight) return;
+            ensurePlanContext(plan);
+            const ctx = plan.ctx || {};
+            const parent = findNode(ctx.niveauId || ctx.ebId);
+            if (!parent || (parent.type !== 'ae' && !['etage', 'cave'].includes(parent.type))) {
+                showToast('Choisissez un EB / une aire extérieure et un niveau dans la barre du plan.', 'error');
+                renderPlanContextBar(); return;
+            }
+            const hitId = hitTestAnnotation(x, y);
+            const hit = (plan.annotations || []).find(a => a.id === hitId && a.type === 'marker' && a.markerKind === 'room');
+            if (hit && hit.nodeId && findNode(hit.nodeId)) { openPlanRoomMarker(hit.nodeId); return; }
+            const max = (parent.children || []).reduce((m, n) => {
+                const match = String(n.label || '').match(/^Local\s+(\d+)$/i);
+                return match ? Math.max(m, Number(match[1])) : m;
+            }, 0);
+            const number = max + 1, nodeId = newNodeId(), annotationId = 'a' + Date.now() + Math.floor(Math.random() * 1000);
+            const node = { id: nodeId, type: 'zone', label: 'Local ' + number, collapsed: false, children: [] };
+            parent.children = parent.children || []; parent.children.push(node); parent.collapsed = false;
+            const xr = Math.max(0, Math.min(1, x / planImageEl.naturalWidth));
+            const yr = Math.max(0, Math.min(1, y / planImageEl.naturalHeight));
+            plan.annotations = plan.annotations || [];
+            plan.annotations.push({ id: annotationId, type: 'marker', markerKind: 'room', color: '#3553CF', x, y, xRatio: xr, yRatio: yr, num: number, link: node.label, nodeId, roomLabel: node.label, aCompleter: true });
+            lastPlanLocalCreation = { planId: plan.id, parentId: parent.id, nodeId, annotationId };
+            logAction('creation_local_plan', nodeId, node.label + ' — ' + plan.name);
+            saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
+            const fb = document.getElementById('planLocalFeedback');
+            if (fb) fb.innerHTML = '<span>✓ ' + escapeHtml(node.label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>';
+            showToast(node.label + ' créé.');
         }
 
         // Import d'un plan : image, ou PDF (chaque page est rendue en image via PDF.js, 10 pages max).
@@ -2745,7 +2888,7 @@
                     const world = toWorld(t.px, t.py);
                     if (t.tool === 'trk') trkTap(world.x, world.y);
                     else if (t.tool === 'marker') addMarkerAt(world.x, world.y);
-                    else if (t.tool === 'room') addRoomMarkerAt(world.x, world.y);
+                    else if (t.tool === 'room') createLocalFromPlan(world.x, world.y);
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
                         if (hitId) { deleteAnnotation(hitId); showToast('Élément supprimé'); }
@@ -2821,26 +2964,13 @@
             });
         }
 
-        async function startRoomMarker() {
+        function startRoomMarker() {
             const plan = plansData[currentPlanIndex];
             if (!plan) { showToast("Importez d'abord un plan.", 'error'); return; }
-            const rooms = [];
-            const walk = (node, path) => {
-                if (!node) return;
-                const nextPath = node.id === 'root' ? path : path.concat(node.label || 'Sans nom');
-                const children = node.children || [];
-                if (node.id !== 'root' && node.type !== 'batiment' && children.length === 0) {
-                    rooms.push({ id: node.id, path: nextPath.join(' › ') });
-                }
-                children.forEach(child => walk(child, nextPath));
-            };
-            walk(structureTree || defaultTree(), []);
-            if (!rooms.length) { showToast("Créez d'abord les niveaux et les locaux dans l'étape 3.", 'error'); return; }
-            const selectedId = await chooseRoomForPlanMarker(rooms);
-            if (!selectedId) return;
-            pendingRoomMarkerId = selectedId;
+            ensurePlanContext(plan); renderPlanContextBar();
+            pendingRoomMarkerId = null;
             setPlanTool('room');
-            showToast('Touchez le plan à l’emplacement de « ' + ((findNode(selectedId) || {}).label || 'ce local') + ' ».');
+            showToast('Touchez un emplacement libre pour créer un local.');
         }
 
         function markerGroup(a) {
@@ -3681,7 +3811,7 @@
 
         // --- EXPORT / IMPORT JSON ---
         // schemaVersion : à incrémenter si la forme du JSON change (utile pour l'import et la future comparaison SI-VTB).
-        const EXPORT_SCHEMA_VERSION = 1;
+        const EXPORT_SCHEMA_VERSION = 2;
 
         function blobToBase64(blob) {
             return new Promise((resolve, reject) => {
@@ -3824,7 +3954,7 @@
             try { raw = JSON.parse(await file.text()); }
             catch (e) { showToast("Fichier JSON invalide.", "error"); return; }
 
-            if (!raw || raw.schemaVersion !== EXPORT_SCHEMA_VERSION) {
+            if (!raw || ![1, EXPORT_SCHEMA_VERSION].includes(raw.schemaVersion)) {
                 showToast("Version de schéma JSON non reconnue (" + (raw && raw.schemaVersion) + ").", "error");
                 return;
             }
@@ -3948,7 +4078,7 @@
 
         async function readJSONFile(file) {
             const raw = JSON.parse(await file.text());
-            if (raw.schemaVersion !== EXPORT_SCHEMA_VERSION) throw new Error('Version de schéma non reconnue dans ' + file.name);
+            if (![1, EXPORT_SCHEMA_VERSION].includes(raw.schemaVersion)) throw new Error('Version de schéma non reconnue dans ' + file.name);
             return raw;
         }
 
