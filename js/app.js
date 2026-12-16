@@ -5369,6 +5369,7 @@ const gv = (function () {
         return owner ? owner + ' — ' + level.label : level.label;
     }
     function gvAncestorNode(node, types) {
+        if (!node) return null;
         let result = null;
         function walk(current, ancestors) {
             if (!current || result) return;
