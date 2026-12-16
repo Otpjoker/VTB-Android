@@ -5423,6 +5423,13 @@ const gv = (function () {
         const owner = gvAncestorNode(active || level, ['eb', 'ae']);
         const all = levels().reduce((out, lv) => out.concat(items(lv)), []);
         const total = all.length, seen = all.filter(done).length;
+        // Le compteur principal suit l'EB actuellement sélectionné, pas tous les EB du site.
+        const scopeLevels = owner ? levels().filter(lv => {
+            const lvOwner = gvAncestorNode(lv, ['eb', 'ae']);
+            return lvOwner && lvOwner.id === owner.id;
+        }) : levels();
+        const scopeItems = scopeLevels.reduce((out, lv) => out.concat(items(lv)), []);
+        const total = scopeItems.length, seen = scopeItems.filter(done).length;
         const levelItems = level ? items(level) : [];
         const levelTotal = levelItems.length, levelSeen = levelItems.filter(done).length;
         const pct = total ? Math.round(seen * 100 / total) : 0;
@@ -5616,7 +5623,16 @@ const gv = (function () {
             if (S.pend.length) { deletePhotos(S.pend); resetAnom(); }
             if (w === 'niv') { S.niv = S.loc = null; persist(); go('niveau'); }
         },
-        pickNiv(id) { logAction('passage_niveau', id); S.niv = id; S.loc = nextTodo(findNode(id), id); persist(); go('local'); this.syncPlanToNode(S.loc || id); },
+        pickNiv(id) {
+            logAction('passage_niveau', id);
+            S.niv = id;
+            const lv = findNode(id);
+            const todo = nextTodo(lv, id);
+            // Même si tout est déjà renseigné, garder un local sélectionné pour permettre sa relecture.
+            const firstLocal = items(lv).find(n => n.id !== id);
+            S.loc = todo || (firstLocal ? firstLocal.id : id);
+            persist(); go('local'); this.syncPlanToNode(S.loc || id);
+        },
         pickLoc(id) { if (S.loc && S.loc !== id) S.resume = S.loc; S.loc = id; logAction('passage_local', id); saveDataDebounced(false); render(); this.syncPlanToNode(id); },
         ras() {
             const node = S.loc && findNode(S.loc); if (!node) return;
