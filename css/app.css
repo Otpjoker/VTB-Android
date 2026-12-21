@@ -1176,3 +1176,24 @@ textarea.gv-in{min-height:80px;padding:12px}
 .plan-annot-group-items{display:flex;flex-direction:column;gap:7px}
 .plan-annot-group .plan-annot-row{margin:0;background:var(--surface)}
 #gvPlanLegend{margin:8px 0 12px}
+
+
+/* Les cartes EB ne rétrécissent plus : la liste défile au lieu d'écraser le texte */
+.eb-checkbox-item {
+    flex: 0 0 auto;
+    height: auto;
+}
+.selection-group .eb-checkbox-item {
+    align-items: flex-start;
+}
+.selection-group .eb-item-content,
+.selection-group .eb-item-title,
+.selection-group .eb-item-subtitle,
+.selection-group .eb-item-address {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Conserve un fond distinct pour le badge EB lorsque la carte est cochée */
+.selection-group .eb-checkbox-item.is-direct:has(input:checked) .eb-code { background: #bfdbfe; }
+.selection-group .eb-checkbox-item.is-site:has(input:checked) .eb-code { background: #d4d4d8; }
