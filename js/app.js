@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.30';
+        const VTB_VERSION = '1.1.31';
         // Le service worker est la source de vérité pour la version réellement servie.
         // Le numéro du titre et de l'onglet est mis à jour dès que le SW actif répond.
         function syncVisibleAppVersion(version = VTB_VERSION) {
