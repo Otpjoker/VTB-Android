@@ -5541,8 +5541,6 @@ const gv = (function () {
     function bar() {
         const labels = { niveau: 'Choix du niveau', local: 'Inspection des locaux', anom: 'Signalement d’anomalie', suite: 'Anomalie enregistrée' };
         $('gvCrumb').innerHTML = '<span class="gv-bar-title">Visite guidée</span><span class="gv-bar-section">' + labels[S.screen] + '</span>';
-        const nivBtn = $('gvNiv');
-        if (nivBtn) { nivBtn.style.display = S.niv ? '' : 'none'; nivBtn.textContent = 'Changer de niveau'; }
         const s = stats(), total = levels().reduce((v, lv) => v + items(lv).length, 0);
         $('gvStat').textContent = `${s.seen}/${total} · ${s.an} anomalie(s)`;
     }
