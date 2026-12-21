@@ -1240,3 +1240,17 @@ textarea.gv-in{min-height:80px;padding:12px}
 #modalBody .section-extras.observation-empty > .form-group:first-child {
     display: none;
 }
+
+/* VTB 1.1.31 — menu Dessiner toujours visible dans l'éditeur guidé.
+   Le menu reste dans le flux pour ne pas passer derrière les barres sticky
+   ni être coupé par le conteneur défilant de la visite guidée. */
+#gvFoot.edit #planToolbar .plan-draw-menu { position: relative; z-index: 12; }
+#gvFoot.edit #planToolbar .plan-draw-menu[open] { z-index: 13; }
+#gvFoot.edit #planToolbar .plan-draw-options {
+  position: static;
+  z-index: auto;
+  min-width: 0;
+  width: min(100%, 360px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 6px;
+}
