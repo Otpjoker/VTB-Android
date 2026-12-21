@@ -2,7 +2,10 @@
         // Le service worker est la source de vérité pour la version réellement servie.
         // Le numéro du titre et de l'onglet est mis à jour dès que le SW actif répond.
         function syncVisibleAppVersion(version = VTB_VERSION) {
-            const cleanVersion = String(version || VTB_VERSION).replace(/^vtb-/i, '');
+            const rawVersion = String(version || VTB_VERSION).replace(/^vtb-/i, '');
+            // En prévisualisation Pages, le SW utilise un identifiant SHA pour le cache ;
+            // le titre conserve la version fonctionnelle de l'application.
+            const cleanVersion = /^preview-/i.test(rawVersion) ? VTB_VERSION : rawVersion;
             const heading = document.querySelector('.container h1');
             if (heading) heading.textContent = 'Visite VTB v' + cleanVersion;
             document.title = 'Formulaire de Visite VTB (Smart) — v' + cleanVersion;
