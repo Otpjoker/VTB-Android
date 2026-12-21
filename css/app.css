@@ -1219,3 +1219,24 @@ textarea.gv-in{min-height:80px;padding:12px}
   .room-chip { margin-left: 42px; }
   .room-actions { width: 100%; margin-left: 42px; }
 }
+
+
+/* Fiche locale : à la réouverture, ne montrer que les critères déjà renseignés.
+   Le bouton permet toujours de retrouver l'ensemble du formulaire pour compléter la visite. */
+#modalBody .node-form-toggle {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    margin: 0 0 12px;
+}
+#modalBody .node-form-compact .criterion-empty,
+#modalBody .node-form-compact .category-empty {
+    display: none !important;
+}
+#modalBody .node-form-compact.show-all-criteria .criterion-empty,
+#modalBody .node-form-compact.show-all-criteria .category-empty {
+    display: block !important;
+}
+#modalBody .section-extras.observation-empty > .form-group:first-child {
+    display: none;
+}
