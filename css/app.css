@@ -1197,3 +1197,25 @@ textarea.gv-in{min-height:80px;padding:12px}
 /* Conserve un fond distinct pour le badge EB lorsque la carte est cochée */
 .selection-group .eb-checkbox-item.is-direct:has(input:checked) .eb-code { background: #bfdbfe; }
 .selection-group .eb-checkbox-item.is-site:has(input:checked) .eb-code { background: #d4d4d8; }
+
+
+/* Repères de locaux : synthèse terrain et actions rapides */
+.room-row { align-items: center; }
+.room-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+.room-main small, .room-count { color: var(--text-muted); font-size: .8rem; overflow-wrap: anywhere; }
+.room-chip { padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 800; background: #e2e8f0; color: #475569; white-space: nowrap; }
+.room-chip.ras { background: #dcfce7; color: #166534; }
+.room-chip.orange { background: #fef3c7; color: #92400e; }
+.room-chip.red { background: #fee2e2; color: #991b1b; }
+.room-chip.inacc { background: #e2e8f0; color: #334155; }
+.room-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.room-actions .btn { min-height: 44px; padding: 6px 12px; flex: none; }
+.room-details { flex-basis: 100%; }
+.room-details summary { cursor: pointer; min-height: 36px; font-weight: 700; color: var(--accent-color); }
+.room-details ul { margin: 4px 0 0 18px; font-size: .88rem; }
+@media (max-width: 600px) {
+  .room-row { gap: 7px; }
+  .room-main { flex-basis: calc(100% - 55px); }
+  .room-chip { margin-left: 42px; }
+  .room-actions { width: 100%; margin-left: 42px; }
+}
