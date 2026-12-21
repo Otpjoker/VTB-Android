@@ -4091,7 +4091,7 @@
                         <span class="room-chip ${s.cls}">${escapeHtml(s.label)}</span>
                         <small class="room-count">${s.anomalies.length ? s.anomalies.length + ' anomalie(s) · ' : ''}📷 ${s.photos}</small>
                         <div class="room-actions">
-                          <button type="button" class="btn" onclick="gv.centerPlanNode('${id}')" aria-label="Centrer sur le plan">📍</button>
+                          <button type="button" class="btn" onclick="gv.openAt('${id}')" aria-label="Ouvrir la fiche de visite du local">📍</button>
                           <button type="button" class="btn" onclick="openPlanRoomMarker('${id}')" aria-label="Ouvrir la fiche">📋</button>
                           <button type="button" class="btn" onclick="renameNode('${id}').then(()=>{renderAnnotationList();redrawPlan();})" aria-label="Renommer">✏️</button>
                           <button type="button" class="btn" style="background:var(--danger-color);color:var(--surface);" onclick="deleteAnnotation('${a.id}')" aria-label="Supprimer">&#128465;</button>
