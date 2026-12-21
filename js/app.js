@@ -2348,7 +2348,6 @@
             });
             renderNodePhotos();
             updateAccordionCounts();
-            const critPhotos = (nodeData[nodeId] && nodeData[nodeId].critPhotos) || {};
             Object.keys(critPhotos).forEach(name => { updateNodeCritPhotoBadge(name); renderCritPhotoThumbs(name); });
             document.getElementById('nodeModalOverlay').style.display = 'flex';
         }
