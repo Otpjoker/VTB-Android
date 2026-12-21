@@ -1876,7 +1876,10 @@
             renderTree();
         }
 
-        function buildCritRowHTML(c) {
+        function buildCritRowHTML(c, fields = {}, critPhotos = {}) {
+            const value = String(fields[c.name] == null ? '' : fields[c.name]).trim();
+            const photoList = critPhotos[c.name] || [];
+            const filled = !!value || (Array.isArray(photoList) && photoList.length > 0);
             let stateHtml;
             if (!c.options) {
                 stateHtml = `<input type="text" name="${c.name}">`;
@@ -1896,7 +1899,7 @@
                 + CRITICITES.map(x => `<option value="${x.k}">${x.l}</option>`).join('') + '</select>'
                 + `<select class="crit-sel" name="${c.name}__delai" aria-label="Délai d'intervention" style="display:none"><option value="">Délai…</option>`
                 + DELAIS.map(x => `<option value="${x.k}">${x.l}</option>`).join('') + '</select>';
-            return `<div class="crit-row"><div class="crit-label">${escapeHtml(c.critere)}</div><div class="crit-state">${stateHtml}${photoBtn}${critSel}</div><div class="crit-photo-thumbs" id="critPhotoThumbs_${escapeHtml(c.name)}"></div></div>`;
+            return `<div class="crit-row${filled ? '' : ' criterion-empty'}"><div class="crit-label">${escapeHtml(c.critere)}</div><div class="crit-state">${stateHtml}${photoBtn}${critSel}</div><div class="crit-photo-thumbs" id="critPhotoThumbs_${escapeHtml(c.name)}"></div></div>`;
         }
 
         function toggleAccordion(headerEl) {
@@ -1960,21 +1963,28 @@
             saveNodeForm();
         }
 
-        function buildTableHTML(criteria) {
+        function buildTableHTML(criteria, fields = {}, critPhotos = {}, compact = false) {
             const groups = groupCriteria(criteria);
-            let html = '<div class="accordion">';
+            let html = compact ? '<button type="button" class="btn node-form-toggle" onclick="toggleNodeFormAll(this)">Afficher tous les critères</button>' : '';
+            html += '<div class="accordion' + (compact ? ' node-form-compact' : '') + '">';
             groups.forEach((g, gi) => {
                 const open = gi === 0;
                 const optional = OPTIONAL_CATEGORIES.includes(g.cat);
                 const slug = optional ? catSlug(g.cat) : '';
-                // Toggle Oui/Non : "cette catégorie existe-t-elle ici ?" — non répondu = comportement normal.
+                const hasAnswered = g.items.some(c => {
+                    const v = String(fields[c.name] == null ? '' : fields[c.name]).trim();
+                    const photos = critPhotos[c.name] || [];
+                    return !!v || (Array.isArray(photos) && photos.length > 0);
+                });
+                const categoryPresent = optional && !!fields[slug];
+                const emptyClass = hasAnswered || categoryPresent ? '' : ' category-empty';
                 const naToggle = optional ? `<span class="accordion-na-toggle" onclick="event.stopPropagation()">
                         <span>Présent ?</span>
                         <button type="button" class="na-btn" data-na="oui" onclick="setSectionNA(this,'${slug}','oui')">Oui</button>
                         <button type="button" class="na-btn" data-na="non" onclick="setSectionNA(this,'${slug}','non')">Non</button>
                         <input type="hidden" name="${slug}" value="">
                     </span>` : '';
-                html += `<div class="accordion-item" data-cat-slug="${slug}">
+                html += `<div class="accordion-item${emptyClass}" data-cat-slug="${slug}">
                     <div class="accordion-header" onclick="toggleAccordion(this)">
                         <span class="accordion-arrow">${open ? '&#9662;' : '&#9656;'}</span>
                         <span class="accordion-title">${escapeHtml(g.cat)}</span>
@@ -1982,13 +1992,14 @@
                         <span class="accordion-count">0/${g.items.length}</span>
                     </div>
                     <div class="accordion-body" style="display:${open ? 'block' : 'none'}">
-                        ${g.items.map(buildCritRowHTML).join('')}
+                        ${g.items.map(c => buildCritRowHTML(c, fields, critPhotos)).join('')}
                     </div>
                 </div>`;
             });
             html += '</div>';
+            const observation = String(fields.obs_node == null ? '' : fields.obs_node).trim();
             return html + `
-                <div class="section-extras">
+                <div class="section-extras${compact && !observation ? ' observation-empty' : ''}">
                     <div class="form-group"><label>Observation :</label><textarea name="obs_node" rows="3"></textarea></div>
                     <div class="form-group">
                         <label>Photos :</label>
@@ -1999,6 +2010,13 @@
                         <div id="modalPreview" class="photo-preview-container"></div>
                     </div>
                 </div>`;
+        }
+
+        function toggleNodeFormAll(button) {
+            const accordion = document.querySelector('#modalBody .accordion');
+            if (!accordion) return;
+            const showAll = accordion.classList.toggle('show-all-criteria');
+            button.textContent = showAll ? 'Masquer les critères vides' : 'Afficher tous les critères';
         }
 
         function findNode(id, node = structureTree) {
@@ -2310,11 +2328,13 @@
             currentModalNodeId = nodeId;
             logAction('ouverture_fiche', nodeId); saveDataDebounced(false);
             const tpl = templateForType(node.type);
+            const savedNode = nodeData[nodeId] || {};
+            const data = savedNode.fields || {};
+            const critPhotos = savedNode.critPhotos || {};
+            const hasSavedContent = nodeHasData(nodeId) || Object.values(critPhotos).some(list => Array.isArray(list) && list.length > 0);
             document.getElementById('modalTitle').textContent = node.label + ' — ' + tpl.title;
-            document.getElementById('modalBody').innerHTML = buildTableHTML(tpl.criteria);
+            document.getElementById('modalBody').innerHTML = buildTableHTML(tpl.criteria, data, critPhotos, hasSavedContent);
             document.getElementById('modalBody').insertAdjacentHTML('afterbegin', nodeGlobalBannerHTML(nodeId));
-
-            const data = (nodeData[nodeId] && nodeData[nodeId].fields) || {};
             for (const key in data) {
                 const els = document.getElementsByName(key);
                 Array.from(els).forEach(el => {
