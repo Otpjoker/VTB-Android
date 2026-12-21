@@ -1,4 +1,24 @@
         const VTB_VERSION = '1.1.30';
+        // Le service worker est la source de vérité pour la version réellement servie.
+        // Le numéro du titre et de l'onglet est mis à jour dès que le SW actif répond.
+        function syncVisibleAppVersion(version = VTB_VERSION) {
+            const cleanVersion = String(version || VTB_VERSION).replace(/^vtb-/i, '');
+            const heading = document.querySelector('.container h1');
+            if (heading) heading.textContent = 'Visite VTB v' + cleanVersion;
+            document.title = 'Formulaire de Visite VTB (Smart) — v' + cleanVersion;
+        }
+        syncVisibleAppVersion();
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', event => {
+                if (event.data && event.data.type === 'VTB_VERSION' && event.data.version) {
+                    syncVisibleAppVersion(event.data.version);
+                }
+            });
+            navigator.serviceWorker.ready.then(registration => {
+                const worker = navigator.serviceWorker.controller || registration.active;
+                if (worker) worker.postMessage({ type: 'GET_VERSION' });
+            }).catch(() => {});
+        }
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
