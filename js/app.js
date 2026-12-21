@@ -1,4 +1,4 @@
-        const VTB_VERSION = '1.1.29';
+        const VTB_VERSION = '1.1.30';
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -4000,6 +4000,21 @@
             return { key: 'other', title: 'Autres repères' };
         }
 
+        function roomSummary(nodeId, obs) {
+            const node = findNode(nodeId); if (!node) return null;
+            const nd = nodeData[nodeId] || {}, f = nd.fields || {}, g = nodeGravity(node);
+            const anomalies = obs.filter(o => o.nodeId === nodeId);
+            const photos = (nd.photos || []).length + Object.values(nd.critPhotos || {}).reduce((s, l) => s + (l || []).length, 0);
+            let label = 'À visiter', cls = 'todo';
+            if (f.visite_inaccessible) { label = 'Inaccessible'; cls = 'inacc'; }
+            else if (f.visite_non_visite) { label = 'Non visité'; cls = 'inacc'; }
+            else if (g === 'red') { label = 'Non satisfaisant'; cls = 'red'; }
+            else if (g === 'orange') { label = 'À surveiller'; cls = 'orange'; }
+            else if (f.visite_ras) { label = 'RAS'; cls = 'ras'; }
+            else if (nodeHasData(nodeId)) { label = 'Renseigné'; cls = 'ras'; }
+            return { node, label, cls, anomalies, photos };
+        }
+
         function renderAnnotationList() {
             const container = document.getElementById('planAnnotationList');
             if (!container) return;
@@ -4020,14 +4035,25 @@
             });
             const renderMarker = a => {
                 if (a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel)) {
-                    const room = a.nodeId && findNode(a.nodeId);
-                    const roomName = room ? room.label : (a.roomLabel || 'Local supprimé');
-                    return `<div class="plan-annot-row" style="flex-wrap:wrap;">
+                    const s = a.nodeId && roomSummary(a.nodeId, obs);
+                    if (!s) return `<div class="plan-annot-row"><span class="plan-annot-badge" style="background:${a.color || '#3553CF'}">${a.num}</span>
+                        <strong>${escapeHtml(a.roomLabel || 'Local supprimé')}</strong><small style="color:var(--text-muted)">Local détaché</small>
+                        <button type="button" class="btn" style="padding:6px 10px;background:var(--danger-color);color:var(--surface);flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button></div>`;
+                    const id = escapeHtml(a.nodeId);
+                    const details = s.anomalies.length
+                        ? `<details class="room-details"><summary>${s.anomalies.length} anomalie${s.anomalies.length > 1 ? 's' : ''}</summary><ul>${s.anomalies.map(o =>
+                            `<li>${o.gravity === 'red' ? '🔴' : '🟠'} ${escapeHtml(o.label.split(' — ').slice(1).join(' — '))} : <b>${escapeHtml(o.value)}</b></li>`).join('')}</ul></details>` : '';
+                    return `<div class="plan-annot-row room-row">
                         <span class="plan-annot-badge" style="background:${a.color || '#3553CF'}">${a.num}</span>
-                        <strong style="min-width:90px;">🚪 ${escapeHtml(roomName)}</strong>
-                        <small style="color:var(--text-muted);">Repère de local</small>
-                        <button type="button" class="btn" style="padding:6px 10px; background:var(--danger-color); color:var(--surface); flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button>
-                    </div>`;
+                        <div class="room-main"><strong>🚪 ${escapeHtml(s.node.label)}</strong><small>${escapeHtml(nodePathLabel(s.node.id))}</small></div>
+                        <span class="room-chip ${s.cls}">${escapeHtml(s.label)}</span>
+                        <small class="room-count">${s.anomalies.length ? s.anomalies.length + ' anomalie(s) · ' : ''}📷 ${s.photos}</small>
+                        <div class="room-actions">
+                          <button type="button" class="btn" onclick="gv.centerPlanNode('${id}')" aria-label="Centrer sur le plan">📍</button>
+                          <button type="button" class="btn" onclick="openPlanRoomMarker('${id}')" aria-label="Ouvrir la fiche">📋</button>
+                          <button type="button" class="btn" onclick="renameNode('${id}').then(()=>{renderAnnotationList();redrawPlan();})" aria-label="Renommer">✏️</button>
+                          <button type="button" class="btn" style="background:var(--danger-color);color:var(--surface);" onclick="deleteAnnotation('${a.id}')" aria-label="Supprimer">&#128465;</button>
+                        </div>${details}</div>`;
                 }
                 const structKey = a.nodeId && a.critName ? a.nodeId + '::' + a.critName : '';
                 const isManual = !!a.link && !structKey;
