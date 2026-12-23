@@ -2455,6 +2455,7 @@
         let currentPlanIndex = -1;
         let planTool = 'pan';
         let pendingRoomMarkerId = null; // local choisi avant de toucher son emplacement sur le plan
+        let pendingDisorderMarker = null; // désordre précis choisi avant de toucher son emplacement sur le plan
         let planColor = '#FB394A';
         let planView = { scale: 1, offsetX: 0, offsetY: 0 };
         let planCanvas = null, planCtx = null, planImageEl = null;
@@ -2907,6 +2908,7 @@
         function setPlanTool(tool) {
             planTool = tool;
             if (tool !== 'room') pendingRoomMarkerId = null;
+            if (tool !== 'disorder') pendingDisorderMarker = null;
             document.querySelectorAll('#planToolbar [data-tool]').forEach(b => {
                 const active = b.dataset.tool === tool;
                 b.classList.toggle('active', active);
@@ -3115,7 +3117,7 @@
             if (planTool === 'pan') { planDragStart = { px, py, ox: planView.offsetX, oy: planView.offsetY }; return; }
             // Marqueur / texte / suppression : l'action part au RELÂCHEMENT d'un simple toucher (pas d'un glissement
             // ni d'un pincement) ; un glissement à un doigt déplace le plan.
-            if (['delete', 'marker', 'room', 'circulationH', 'circulationV', 'text', 'trk'].includes(planTool)) {
+            if (['delete', 'marker', 'room', 'circulationH', 'circulationV', 'text', 'trk', 'disorder'].includes(planTool)) {
                 const roomHit = planTool === 'room' ? (plansData[currentPlanIndex].annotations || []).find(a => a.id === hitTestAnnotation(world.x, world.y) && a.type === 'marker' && a.markerKind === 'room') : null;
                 planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w, roomHitId: roomHit && roomHit.id };
                 if (roomHit) {
@@ -3213,6 +3215,7 @@
                 if (!t.moved && e.type === 'pointerup') {
                     const world = toWorld(t.px, t.py);
                     if (t.tool === 'trk') trkTap(world.x, world.y);
+                    else if (t.tool === 'disorder') addDisorderMarkerAt(world.x, world.y);
                     else if (t.tool === 'marker') addMarkerAt(world.x, world.y);
                     else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y, 'local');
                     else if (t.tool === 'circulationH') await createLocalFromPlan(world.x, world.y, 'horizontal');
@@ -3339,6 +3342,53 @@
             redrawPlan();
             renderAnnotationList();
             showToast('Repère ajouté pour « ' + node.label + ' ».');
+        }
+
+        function startDisorderMarker(nodeId, encodedCritName) {
+            const critName = decodeURIComponent(String(encodedCritName || ''));
+            const node = nodeId && findNode(nodeId);
+            const obs = collectAllObservations().find(o => o.nodeId === nodeId && o.critName === critName);
+            const plan = plansData[currentPlanIndex];
+            if (!node || !obs || !plan) { showToast('Ce désordre ou ce plan n’est plus disponible.', 'error'); return; }
+            // Le repère de local doit exister sur ce plan : il sert de point d’entrée à la liste.
+            const roomMarker = (plan.annotations || []).some(a => a.type === 'marker' && a.markerKind === 'room' && a.nodeId === nodeId);
+            if (!roomMarker) { showToast('Ajoutez d’abord le repère du local sur ce plan.', 'error'); return; }
+            pendingDisorderMarker = { nodeId, critName };
+            setPlanTool('disorder');
+            showToast('Touchez précisément l’emplacement de « ' + obs.label.split(' — ').slice(1).join(' — ') + ' » sur le plan.');
+        }
+
+        function addDisorderMarkerAt(x, y) {
+            const plan = plansData[currentPlanIndex], pending = pendingDisorderMarker;
+            if (!plan || !pending) { setPlanTool('pan'); return; }
+            const obs = collectAllObservations().find(o => o.nodeId === pending.nodeId && o.critName === pending.critName);
+            if (!obs || !findNode(pending.nodeId)) {
+                setPlanTool('pan'); showToast('Le désordre n’existe plus. Aucun repère n’a été créé.', 'error'); return;
+            }
+            const color = obs.gravity === 'red' ? '#FB394A' : '#F5A623';
+            // Un seul repère par désordre et par plan : un nouveau placement déplace le repère existant.
+            let annotation = (plan.annotations || []).find(a => a.type === 'marker' && a.markerKind === 'disorder' && a.nodeId === pending.nodeId && a.critName === pending.critName);
+            const movedExisting = !!annotation;
+            if (annotation) {
+                annotation.x = x; annotation.y = y; annotation.color = color;
+                annotation.link = obs.label + ' : ' + obs.value;
+            } else {
+                const num = nextMarkerNum(plan, color);
+                annotation = {
+                    id: 'ad' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+                    type: 'marker', markerKind: 'disorder', color, x, y, num,
+                    link: obs.label + ' : ' + obs.value,
+                    nodeId: pending.nodeId, critName: pending.critName,
+                    disorderKey: pending.nodeId + '::' + pending.critName
+                };
+                plan.annotations.push(annotation);
+            }
+            renumberMarkerGroups(plan);
+            logAction('marqueur_plan', pending.nodeId, plan.name + ' — ' + obs.label + ' : ' + obs.value + (movedExisting ? ' (repositionné)' : ''));
+            pendingDisorderMarker = null;
+            setPlanTool('pan');
+            saveDataDebounced(true); redrawPlan(); renderAnnotationList();
+            showToast(movedExisting ? 'Repère du désordre repositionné.' : 'Désordre positionné précisément sur le plan.');
         }
 
         function addMarkerAt(x, y) {
@@ -4071,7 +4121,8 @@
             const groups = new Map();
             markers.forEach(a => {
                 const roomMarker = a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel);
-                const group = roomMarker ? annotationNodeGroup(a.nodeId) : { key: 'other', title: 'Autres repères' };
+                const linkedDisorder = !!(a.nodeId && a.critName);
+                const group = (roomMarker || linkedDisorder) ? annotationNodeGroup(a.nodeId) : { key: 'other', title: 'Autres repères' };
                 if (!groups.has(group.key)) groups.set(group.key, { title: group.title, items: [] });
                 groups.get(group.key).items.push(a);
             });
@@ -4083,8 +4134,11 @@
                         <button type="button" class="btn" style="padding:6px 10px;background:var(--danger-color);color:var(--surface);flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button></div>`;
                     const id = escapeHtml(a.nodeId);
                     const details = s.anomalies.length
-                        ? `<details class="room-details"><summary>${s.anomalies.length} anomalie${s.anomalies.length > 1 ? 's' : ''}</summary><ul>${s.anomalies.map(o =>
-                            `<li>${o.gravity === 'red' ? '🔴' : '🟠'} ${escapeHtml(o.label.split(' — ').slice(1).join(' — '))} : <b>${escapeHtml(o.value)}</b></li>`).join('')}</ul></details>` : '';
+                        ? `<details class="room-details"><summary>${s.anomalies.length} anomalie${s.anomalies.length > 1 ? 's' : ''} · choisir un emplacement</summary><ul>${s.anomalies.map(o => {
+                            const placed = (plan.annotations || []).some(m => m.type === 'marker' && m.markerKind === 'disorder' && m.nodeId === o.nodeId && m.critName === o.critName);
+                            const critArg = encodeURIComponent(o.critName);
+                            return `<li class="room-anomaly-item"><span>${o.gravity === 'red' ? '🔴' : '🟠'} ${escapeHtml(o.label.split(' — ').slice(1).join(' — '))} : <b>${escapeHtml(o.value)}</b></span><button type="button" class="gv-link" onclick="startDisorderMarker('${id}','${critArg}')">📍 ${placed ? 'Repositionner' : 'Positionner'}</button></li>`;
+                        }).join('')}</ul></details>` : '';
                     return `<div class="plan-annot-row room-row">
                         <span class="plan-annot-badge" style="background:${a.color || '#3553CF'}">${a.num}</span>
                         <div class="room-main"><strong>🚪 ${escapeHtml(s.node.label)}</strong><small>${escapeHtml(nodePathLabel(s.node.id))}</small></div>
@@ -4096,6 +4150,12 @@
                           <button type="button" class="btn" onclick="renameNode('${id}').then(()=>{renderAnnotationList();redrawPlan();})" aria-label="Renommer">✏️</button>
                           <button type="button" class="btn" style="background:var(--danger-color);color:var(--surface);" onclick="deleteAnnotation('${a.id}')" aria-label="Supprimer">&#128465;</button>
                         </div>${details}</div>`;
+                }
+                if (a.markerKind === 'disorder' && a.nodeId && a.critName) {
+                    const linked = obs.find(o => o.nodeId === a.nodeId && o.critName === a.critName);
+                    const node = findNode(a.nodeId);
+                    const label = linked ? linked.label.split(' — ').slice(1).join(' — ') + ' : ' + linked.value : (a.link || 'Désordre supprimé ou modifié');
+                    return `<div class="plan-annot-row" style="flex-wrap:wrap;"><span class="plan-annot-badge" style="background:${a.color || '#F5A623'}">${a.num}</span><div class="room-main"><strong>${linked && linked.gravity === 'red' ? '🔴' : '🟠'} ${escapeHtml(label)}</strong><small>${escapeHtml(node ? nodePathLabel(node.id) : 'Local supprimé')}</small></div><div class="room-actions"><button type="button" class="btn" onclick="startDisorderMarker('${escapeHtml(a.nodeId)}','${encodeURIComponent(a.critName)}')" aria-label="Repositionner le désordre">📍</button><button type="button" class="btn" style="background:var(--danger-color);color:var(--surface);" onclick="deleteAnnotation('${a.id}')" aria-label="Supprimer le repère">&#128465;</button></div></div>`;
                 }
                 const structKey = a.nodeId && a.critName ? a.nodeId + '::' + a.critName : '';
                 const isManual = !!a.link && !structKey;
