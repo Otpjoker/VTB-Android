@@ -3367,7 +3367,7 @@
             }
             const color = obs.gravity === 'red' ? '#FB394A' : '#F5A623';
             // Un seul repère par désordre et par plan : un nouveau placement déplace le repère existant.
-            let annotation = (plan.annotations || []).find(a => a.type === 'marker' && a.markerKind === 'disorder' && a.nodeId === pending.nodeId && a.critName === pending.critName);
+            let annotation = (plan.annotations || []).find(a => a.type === 'marker' && a.markerKind !== 'room' && a.nodeId === pending.nodeId && a.critName === pending.critName);
             const movedExisting = !!annotation;
             if (annotation) {
                 annotation.x = x; annotation.y = y; annotation.color = color;
@@ -4135,7 +4135,7 @@
                     const id = escapeHtml(a.nodeId);
                     const details = s.anomalies.length
                         ? `<details class="room-details"><summary>${s.anomalies.length} anomalie${s.anomalies.length > 1 ? 's' : ''} · choisir un emplacement</summary><ul>${s.anomalies.map(o => {
-                            const placed = (plan.annotations || []).some(m => m.type === 'marker' && m.markerKind === 'disorder' && m.nodeId === o.nodeId && m.critName === o.critName);
+                            const placed = (plan.annotations || []).some(m => m.type === 'marker' && m.markerKind !== 'room' && m.nodeId === o.nodeId && m.critName === o.critName);
                             const critArg = encodeURIComponent(o.critName);
                             return `<li class="room-anomaly-item"><span>${o.gravity === 'red' ? '🔴' : '🟠'} ${escapeHtml(o.label.split(' — ').slice(1).join(' — '))} : <b>${escapeHtml(o.value)}</b></span><button type="button" class="gv-link" onclick="startDisorderMarker('${id}','${critArg}')">📍 ${placed ? 'Repositionner' : 'Positionner'}</button></li>`;
                         }).join('')}</ul></details>` : '';
@@ -4151,7 +4151,7 @@
                           <button type="button" class="btn" style="background:var(--danger-color);color:var(--surface);" onclick="deleteAnnotation('${a.id}')" aria-label="Supprimer">&#128465;</button>
                         </div>${details}</div>`;
                 }
-                if (a.markerKind === 'disorder' && a.nodeId && a.critName) {
+                if (a.markerKind !== 'room' && a.nodeId && a.critName) {
                     const linked = obs.find(o => o.nodeId === a.nodeId && o.critName === a.critName);
                     const node = findNode(a.nodeId);
                     const label = linked ? linked.label.split(' — ').slice(1).join(' — ') + ' : ' + linked.value : (a.link || 'Désordre supprimé ou modifié');
