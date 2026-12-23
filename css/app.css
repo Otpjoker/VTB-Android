@@ -858,3 +858,399 @@ textarea.gv-in{min-height:80px;padding:12px}
 }
 .eb-legend-dot.is-direct { background: #2563eb; }
 .eb-legend-dot.is-site { background: #a1a1aa; }
+
+
+/* ===== Outils du plan : hiérarchie tactile P1 ===== */
+#planToolbar .plan-row-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#planToolbar .plan-tool-btn{min-height:44px;width:auto;min-width:44px;padding:8px 12px;gap:7px;border-radius:11px;font-size:.95rem;font-weight:700}
+#planToolbar .plan-tool-btn span{font-size:.88rem}
+#planToolbar .plan-pan-btn{background:var(--surface);color:var(--primary-color)}
+#planToolbar .plan-primary-btn{min-height:52px;padding:10px 18px;font-size:1.08rem;border:2px solid var(--accent-color);background:var(--accent-soft);color:var(--primary-color);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+#planToolbar .plan-primary-btn.active{background:var(--accent-color);color:var(--surface);box-shadow:0 0 0 3px rgba(53,83,207,.18)}
+#planToolbar .plan-draw-menu{position:relative}
+#planToolbar .plan-draw-menu>summary{list-style:none;cursor:pointer}
+#planToolbar .plan-draw-menu>summary::-webkit-details-marker{display:none}
+#planToolbar .plan-draw-menu.has-active>summary{background:var(--accent-soft);border-color:var(--accent-color);color:var(--primary-color)}
+#planToolbar .plan-draw-chevron{font-size:.75rem!important;margin-left:2px}
+#planToolbar .plan-draw-options{position:absolute;top:calc(100% + 6px);left:0;z-index:20;display:grid;grid-template-columns:repeat(2,minmax(130px,1fr));gap:6px;min-width:285px;padding:9px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+#planToolbar .plan-draw-options .plan-tool-btn{justify-content:flex-start;min-width:0}
+#planToolbar .plan-draw-options .plan-tool-btn.active{background:var(--accent-color);color:var(--surface);border-color:var(--accent-color)}
+#planToolbar .plan-toolbar-spacer{flex:1 1 8px}
+#planToolbar .plan-zoom-btn{min-width:44px;min-height:44px;padding:8px 12px;background:var(--secondary-color);color:var(--surface);font-size:1.1rem;font-weight:800}
+@media(max-width:600px){
+ #planToolbar .plan-row-tools{gap:6px}
+ #planToolbar .plan-primary-btn{flex:1 1 calc(50% - 6px);justify-content:center}
+ #planToolbar .plan-draw-menu{flex:1 1 auto}
+ #planToolbar .plan-draw-menu>summary{justify-content:center}
+ #planToolbar .plan-draw-options{position:static;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+}
+
+/* ===== Contexte de plan : sélection du niveau en pastilles P2 ===== */
+#planContextBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-context-root,.plan-context-root-select{min-height:40px;padding:7px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--primary-color);font-weight:750}
+.plan-level-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1 1 100%}
+.plan-level-chip{min-width:54px;min-height:42px;padding:7px 13px;border:2px solid var(--level-color);border-radius:999px;background:var(--surface);color:var(--level-color);font-weight:800;font-size:.92rem;cursor:pointer}
+.plan-level-chip.active{background:var(--level-color);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--level-color) 20%,transparent)}
+.plan-context-add,.plan-context-next{min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--primary-color);font-weight:750;cursor:pointer}
+.plan-context-add{border-style:dashed;border-color:var(--accent-color);color:var(--accent-color)}
+.plan-context-next{background:var(--primary-color);color:var(--surface);border-color:var(--primary-color)}
+.plan-context-next:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.plan-level-chips{gap:6px}.plan-level-chip{min-height:44px;padding:7px 11px}}
+
+/* Création directe des circulations depuis le plan */
+.plan-circulation-btn{min-height:48px;padding:8px 12px;border:1px solid #0D9488;border-radius:12px;background:#E6FFFB;color:#0F766E;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.plan-circulation-btn[data-tool="circulationV"]{border-color:#7C3AED;background:#F3E8FF;color:#6D28D9}
+.plan-circulation-btn.active{outline:3px solid color-mix(in srgb,currentColor 22%,transparent);box-shadow:0 0 0 2px #fff inset}
+@media(max-width:600px){.plan-circulation-btn{min-height:48px;padding:8px 9px;font-size:.86rem}}
+
+/* Visite guidée — plan d'abord P1/P2 */
+#gvOverlay.open{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(190px,42vh) minmax(0,1fr);gap:0}
+#gvBar{grid-column:1;grid-row:1}
+#gvFoot{grid-column:1;grid-row:2;max-height:none;min-height:190px;height:42vh;position:relative;overflow:hidden}
+#gvFootGrip{flex:0 0 12px;min-height:12px;cursor:row-resize;touch-action:none}
+#gvFootHost{flex:1;min-height:0;overflow:auto}
+#gvFoot #planCanvas{height:30vh !important;min-height:160px}
+#gvBody{grid-column:1;grid-row:3;min-height:0;padding:12px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+#gvFoot:not(.edit) .plan-canvas-wrap{cursor:crosshair}
+#gvFoot:not(.edit) .section-extras > div > :not(#planSelect){display:none!important}
+#gvFoot:not(.edit) .section-extras small,#gvFoot:not(.edit) .plan-row-tools,#gvFoot:not(.edit) .plan-row-colors,#gvFoot:not(.edit) #planAnnotationList{display:none!important}
+#gvPlanLegend{display:flex;flex-wrap:wrap;gap:8px 14px;padding:8px 4px;font-size:.78rem;color:var(--text-color,#334155)}
+#gvPlanLegend summary{font-weight:700;cursor:pointer;min-height:32px}
+#gvPlanLegend .gv-leg{display:inline-flex;align-items:center;gap:5px}
+#gvPlanLegend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #64748b}
+#gvPlanLegend .todo i{background:#94A3B8}#gvPlanLegend .nonvisit i{background:#64748B}#gvPlanLegend .ras i{background:#16A34A}#gvPlanLegend .orange i{background:#F59E0B}#gvPlanLegend .red i{background:#DC2626}#gvPlanLegend .inacc i{background:repeating-linear-gradient(135deg,#CBD5E1 0 3px,#64748B 3px 4px)}
+.gv-level-pills{display:flex;gap:7px;overflow-x:auto;padding:2px 0 8px;margin-bottom:6px;scrollbar-width:thin}
+.gv-level-pill{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid #cbd5e1;border-radius:22px;background:var(--surface);color:var(--primary-color);font-weight:700}
+.gv-level-pill.active{background:var(--primary-color);border-color:var(--primary-color);color:#fff}
+.gv-global-progress{display:flex;align-items:center;gap:10px;font-size:.8rem;font-weight:700;color:var(--text-muted);margin-bottom:8px}
+.gv-global-progress .gv-progress{flex:1;margin:0}
+@media(min-width:900px) and (orientation:landscape){
+ #gvOverlay.open{grid-template-columns:minmax(0,1fr) minmax(360px,42vw);grid-template-rows:auto minmax(0,1fr)}
+ #gvBar{grid-column:1/-1;grid-row:1}
+ #gvFoot{grid-column:1;grid-row:2;height:auto;min-height:0;max-height:none;border-top:0;border-right:2px solid var(--primary-color)}
+ #gvFootGrip{flex:0 0 10px;cursor:col-resize}
+ #gvFootHost{padding:8px 12px}
+ #gvFoot #planCanvas{height:calc(100% - 10px)!important;min-height:300px}
+ #gvBody{grid-column:2;grid-row:2;overflow:auto;border-left:1px solid #d5dce3}
+}
+
+/* Visite guidée 1.1.26 — repère de position unique et persistant */
+#gvCrumb{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;line-height:1.15;white-space:normal}
+#gvCrumb .gv-bar-title{font-size:.72rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;opacity:.7}
+#gvCrumb .gv-bar-section{font-size:.94rem;font-weight:700}
+.gv-where{background:#fff;border:1px solid #d5dee7;border-left:5px solid var(--accent-color);border-radius:13px;padding:12px 13px;margin:0 0 16px;box-shadow:0 2px 8px rgba(7,31,50,.06);color:var(--primary-color)}
+.gv-where-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.gv-where-site{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gv-where-kicker,.gv-where-step small,.gv-where-current-label{font-size:.66rem;font-weight:800;letter-spacing:.08em;color:#64748b}
+.gv-where-site strong{font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
+.gv-where-total{flex:0 0 auto;text-align:right;display:flex;flex-direction:column;gap:1px}
+.gv-where-total strong{font-size:1.08rem;font-variant-numeric:tabular-nums}
+.gv-where-total strong i{font-style:normal;color:#94a3b8;padding:0 2px}
+.gv-where-total small,.gv-where-progress small{font-size:.68rem;color:#64748b}
+.gv-where-path{display:flex;align-items:stretch;gap:9px;margin:12px 0 10px;padding:9px 10px;background:#f1f5f9;border-radius:9px}
+.gv-where-step{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.gv-where-step strong{font-size:.83rem;line-height:1.22;overflow-wrap:anywhere}
+.gv-where-sep{align-self:center;color:#94a3b8;font-weight:800}
+.gv-where-current{padding:9px 10px;border:1px solid #dbe4ed;border-radius:9px;background:#fff}
+.gv-where-current-label{margin-bottom:5px}
+.gv-where-current-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.gv-where-current-row strong{font-size:1.08rem;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.gv-where-no-local{font-size:.88rem;color:#475569}
+.gv-where-status{flex:0 0 auto;display:inline-flex;align-items:center;border-radius:30px;padding:4px 9px;font-size:.7rem;font-weight:800;white-space:nowrap}
+.gv-where-status.todo,.gv-where-status.muted{background:#e2e8f0;color:#475569}
+.gv-where-status.ras{background:#dcfce7;color:#166534}
+.gv-where-status.orange{background:#fef3c7;color:#92400e}
+.gv-where-status.red{background:#fee2e2;color:#991b1b}
+.gv-where-status.inacc{background:#e2e8f0;color:#334155}
+.gv-where-status.filled{background:#dbeafe;color:#1e40af}
+.gv-where-progress{margin-top:10px}
+.gv-where-progress-label{display:flex;justify-content:space-between;gap:8px;font-size:.72rem;color:#475569;margin-bottom:5px}
+.gv-where-progress-label b{font-variant-numeric:tabular-nums;color:var(--primary-color)}
+.gv-where-track{height:6px;border-radius:8px;background:#e2e8f0;overflow:hidden}
+.gv-where-track span{display:block;height:100%;border-radius:8px;background:#16a34a}
+.gv-where-progress small{display:block;margin-top:5px}
+.gv-room-list{margin:0 0 14px;border:1px solid #dbe2ea;border-radius:10px;background:#f8fafc}
+.gv-room-list summary{cursor:pointer;min-height:44px;padding:11px 13px;font-size:.85rem;font-weight:700;color:#334155;list-style-position:inside}
+.gv-room-list[open]{padding-bottom:8px}
+.gv-room-list .gv-chips{padding:0 9px 4px;margin:0;max-height:34vh;overflow:auto}
+.gv-all-done{padding:9px 0;color:var(--success-text);font-weight:700}
+@media(min-width:900px) and (orientation:landscape){
+ .gv-where{padding:15px 17px}
+ .gv-where-site strong{font-size:1.1rem}
+}
+@media(max-width:420px){
+ .gv-where{padding:10px}
+ .gv-where-path{gap:6px;padding:8px}
+ .gv-where-step strong{font-size:.77rem}
+ .gv-where-current-row{align-items:flex-start;flex-direction:column}
+}
+
+
+/* VTB 1.1.28 — édition du plan intégrée à la visite guidée */
+#gvFoot:not(.edit) { flex-basis: 46% !important; min-height: 34vh; }
+#gvFoot:not(.edit) #planCanvas { height: 36vh !important; min-height: 230px; }
+#gvFoot #gvFootHost { min-height: 0; }
+#gvFoot #planPanel { margin: 0; }
+#gvFoot #planPanel > .section-extras { margin: 0 !important; padding: 5px 8px !important; }
+#gvFoot.edit {
+  position: relative !important; inset: auto !important; z-index: 1 !important;
+  flex: 1 1 58% !important; min-height: 48vh; max-height: none;
+  border-top: 2px solid var(--accent-color);
+}
+#gvFoot.edit #gvFootBar { padding: 7px 10px !important; }
+#gvFoot.edit #gvFootHost { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 8px calc(8px + env(safe-area-inset-bottom,0px)); }
+#gvFoot.edit #planCanvas { height: 39vh !important; min-height: 260px; max-height: 48vh; }
+#gvFoot.edit .section-extras { padding: 6px 8px !important; margin: 0 0 6px !important; }
+#gvFoot.edit .plan-row-tools { position: sticky; top: 0; z-index: 4; background: var(--surface); padding: 5px 0; }
+#gvFoot.edit #planAnnotationList { max-height: 18vh; overflow-y: auto; }
+@media (min-width: 900px) and (orientation: landscape) {
+  #gvFoot:not(.edit) { flex-basis: 52% !important; }
+  #gvFoot:not(.edit) #planCanvas { height: 44vh !important; }
+  #gvFoot.edit { flex-basis: 62% !important; }
+  #gvFoot.edit #planCanvas { height: 48vh !important; }
+}
+
+/* Visite guidée — légende des statuts plus lisible */
+#gvPlanLegend{column-gap:18px;row-gap:12px;padding:10px 6px;align-items:center}
+#gvPlanLegend .gv-leg{gap:9px;min-height:24px;line-height:1.35;white-space:nowrap}
+#gvPlanLegend .gv-leg i{flex:0 0 12px;margin-right:2px}
+
+
+/* Visite guidée tablette portrait — une seule page défilante, du bandeau jusqu'au formulaire */
+@media (min-width: 601px) and (max-width: 899px) and (orientation: portrait) {
+  #gvOverlay.open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    height: 100vh;
+    height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Le bandeau du haut défile lui aussi : rien ne reste bloqué à l'écran. */
+  #gvBar { flex: 0 0 auto; }
+  #gvFoot {
+    position: relative;
+    inset: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto !important;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  #gvFootGrip { display: none; }
+  #gvFootHost {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  #gvFoot #planCanvas {
+    height: 44vh !important;
+    min-height: 280px;
+    max-height: 48vh;
+  }
+  #gvFoot.edit {
+    position: relative !important;
+    inset: auto !important;
+    flex: 0 0 auto !important;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  #gvFoot.edit #gvFootHost {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+  #gvFoot.edit #planCanvas {
+    height: 44vh !important;
+    min-height: 280px;
+    max-height: 48vh;
+  }
+  #gvBody {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom,0px));
+  }
+  #gvPlanLegend { display: block; }
+  #gvPlanLegend .gv-leg { margin: 3px 12px 3px 0; }
+}
+
+
+/* Visite guidée tablette paysage — plan nettement prioritaire */
+@media (min-width: 601px) and (max-width: 899px) and (orientation: landscape) {
+  #gvOverlay.open {
+    display: grid;
+    grid-template-columns: minmax(0, 2.8fr) minmax(220px, .8fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  #gvBar {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-height: 54px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  #gvFoot {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+    border-top: 0;
+    border-right: 2px solid var(--primary-color);
+  }
+  #gvFootGrip {
+    flex: 0 0 8px;
+    min-height: 8px;
+    cursor: col-resize;
+  }
+  #gvFootBar {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+  }
+  #gvFootHost {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 10px calc(8px + env(safe-area-inset-bottom,0px));
+  }
+  #gvFoot #planCanvas {
+    height: 66vh !important;
+    min-height: 420px;
+    max-height: 760px;
+  }
+  #gvFoot.edit {
+    position: relative !important;
+    inset: auto !important;
+    grid-column: 1;
+    grid-row: 2;
+    flex: 1 1 auto !important;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+    border-top: 0;
+  }
+  #gvFoot.edit #gvFootHost {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+  #gvFoot.edit #planCanvas {
+    height: 66vh !important;
+    min-height: 420px;
+    max-height: 760px;
+  }
+  #gvBody {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border-left: 1px solid #d5dce3;
+    padding: 10px 12px calc(16px + env(safe-area-inset-bottom,0px));
+  }
+  #gvPlanLegend {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+
+/* Liste des repères : regroupement visuel par EB / niveau */
+.plan-annot-group{margin:14px 0 18px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.plan-annot-group>h4{margin:0 0 10px;padding:0 0 8px;border-bottom:1px solid var(--border);font-size:.92rem;color:var(--primary-color)}
+.plan-annot-group-items{display:flex;flex-direction:column;gap:7px}
+.plan-annot-group .plan-annot-row{margin:0;background:var(--surface)}
+#gvPlanLegend{margin:8px 0 12px}
+
+
+/* Les cartes EB ne rétrécissent plus : la liste défile au lieu d'écraser le texte */
+.eb-checkbox-item {
+    flex: 0 0 auto;
+    height: auto;
+}
+.selection-group .eb-checkbox-item {
+    align-items: flex-start;
+}
+.selection-group .eb-item-content,
+.selection-group .eb-item-title,
+.selection-group .eb-item-subtitle,
+.selection-group .eb-item-address {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Conserve un fond distinct pour le badge EB lorsque la carte est cochée */
+.selection-group .eb-checkbox-item.is-direct:has(input:checked) .eb-code { background: #bfdbfe; }
+.selection-group .eb-checkbox-item.is-site:has(input:checked) .eb-code { background: #d4d4d8; }
+
+
+/* Repères de locaux : synthèse terrain et actions rapides */
+.room-row { align-items: center; }
+.room-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+.room-main small, .room-count { color: var(--text-muted); font-size: .8rem; overflow-wrap: anywhere; }
+.room-chip { padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 800; background: #e2e8f0; color: #475569; white-space: nowrap; }
+.room-chip.ras { background: #dcfce7; color: #166534; }
+.room-chip.orange { background: #fef3c7; color: #92400e; }
+.room-chip.red { background: #fee2e2; color: #991b1b; }
+.room-chip.inacc { background: #e2e8f0; color: #334155; }
+.room-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.room-actions .btn { min-height: 44px; padding: 6px 12px; flex: none; }
+.room-details { flex-basis: 100%; }
+.room-details summary { cursor: pointer; min-height: 36px; font-weight: 700; color: var(--accent-color); }
+.room-details ul { margin: 4px 0 0 18px; font-size: .88rem; }
+@media (max-width: 600px) {
+  .room-row { gap: 7px; }
+  .room-main { flex-basis: calc(100% - 55px); }
+  .room-chip { margin-left: 42px; }
+  .room-actions { width: 100%; margin-left: 42px; }
+}
+
+
+/* Fiche locale : à la réouverture, ne montrer que les critères déjà renseignés.
+   Le bouton permet toujours de retrouver l'ensemble du formulaire pour compléter la visite. */
+#modalBody .node-form-toggle {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    margin: 0 0 12px;
+}
+#modalBody .node-form-compact .criterion-empty,
+#modalBody .node-form-compact .category-empty {
+    display: none !important;
+}
+#modalBody .node-form-compact.show-all-criteria .criterion-empty,
+#modalBody .node-form-compact.show-all-criteria .category-empty {
+    display: block !important;
+}
+#modalBody .section-extras.observation-empty > .form-group:first-child {
+    display: none;
+}
+
+/* VTB 1.1.31 — menu Dessiner toujours visible dans l'éditeur guidé.
+   Le menu reste dans le flux pour ne pas passer derrière les barres sticky
+   ni être coupé par le conteneur défilant de la visite guidée. */
+#gvFoot.edit #planToolbar .plan-draw-menu { position: relative; z-index: 12; }
+#gvFoot.edit #planToolbar .plan-draw-menu[open] { z-index: 13; }
+#gvFoot.edit #planToolbar .plan-draw-options {
+  position: static;
+  z-index: auto;
+  min-width: 0;
+  width: min(100%, 360px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 6px;
+}

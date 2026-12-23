@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Formulaire de Visite VTB (Smart) — v1.1.24</title>
+    <title>Formulaire de Visite VTB (Smart)</title>
     <!-- Libs embarquées en local (exceljs 4.4.0, jspdf 2.5.1, jspdf-autotable 3.8.2) : fonctionnement 100% hors ligne -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -22,7 +22,7 @@
 <body>
     <div id="toast" class="toast">Données sauvegardées !</div>
     <div class="container">
-        <h1>Visite VTB v1.1.24</h1>
+        <h1>Visite VTB</h1>
 
         <!-- Dashboard (Étape 0) -->
         <div class="step-content active" id="step-0">
@@ -183,22 +183,29 @@
             </div>
 
             <div id="planToolbar" style="display:none;">
-                <div class="plan-row-tools" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-                    <button type="button" class="plan-tool-btn active" data-tool="pan" onclick="setPlanTool('pan')" title="Déplacer" aria-label="Déplacer">&#9995;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="marker" onclick="setPlanTool('marker')" title="Marqueur" aria-label="Marqueur">&#128205;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="room" onclick="startRoomMarker()" title="Repérer un local" aria-label="Repérer un local">🚪 Local</button>
-                    <button type="button" class="plan-tool-btn" data-tool="line" onclick="setPlanTool('line')" title="Ligne" aria-label="Ligne">&#10133;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="rect" onclick="setPlanTool('rect')" title="Rectangle" aria-label="Rectangle">&#9645;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="circle" onclick="setPlanTool('circle')" title="Cercle" aria-label="Cercle">&#9711;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="arrow" onclick="setPlanTool('arrow')" title="Flèche" aria-label="Flèche">&#10148;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="pencil" onclick="setPlanTool('pencil')" title="Main levée" aria-label="Main levée">&#9998;</button>
-                    <button type="button" class="plan-tool-btn" data-tool="text" onclick="setPlanTool('text')" title="Texte" aria-label="Texte">Aa</button>
-                    <button type="button" class="plan-tool-btn" data-tool="move" onclick="setPlanTool('move')" title="Déplacer un dessin (touchez-le puis glissez)" aria-label="Déplacer un dessin" style="width:auto; padding:0 10px;">&#10021; Dessin</button>
-                    <button type="button" class="plan-tool-btn" data-tool="delete" onclick="setPlanTool('delete')" title="Supprimer un élément" aria-label="Supprimer un élément">&#128465;</button>
-                    <span style="flex:1"></span>
-                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="planZoom(1.25)" aria-label="Zoom avant">&#128269;+</button>
-                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="planZoom(0.8)" aria-label="Zoom arrière">&#128269;-</button>
-                    <button type="button" class="btn" style="padding:8px 12px; background:var(--secondary-color); color:var(--surface);" onclick="window.__planKeep = null; planResetView()">&#8635; Vue</button>
+                <div class="plan-row-tools" role="toolbar" aria-label="Outils du plan">
+                    <button type="button" class="plan-tool-btn plan-pan-btn active" data-tool="pan" onclick="setPlanTool('pan')" title="Déplacer le plan" aria-label="Déplacer le plan">✋ <span>Main</span></button>
+                    <button type="button" class="plan-tool-btn plan-primary-btn" data-tool="room" onclick="startRoomMarker()" title="Créer un local sur le plan">🚪 <span>Local</span></button>
+                    <button type="button" class="plan-tool-btn plan-circulation-btn" data-tool="circulationH" onclick="setPlanTool('circulationH')" title="Créer une circulation horizontale">↔️ <span>Circulation H</span></button>
+                    <button type="button" class="plan-tool-btn plan-circulation-btn" data-tool="circulationV" onclick="setPlanTool('circulationV')" title="Créer une circulation verticale">↕️ <span>Circulation V</span></button>
+                    <button type="button" class="plan-tool-btn plan-primary-btn" data-tool="marker" onclick="setPlanTool('marker')" title="Poser un marqueur">📍 <span>Marqueur</span></button>
+                    <details class="plan-draw-menu" id="planDrawMenu">
+                        <summary class="plan-tool-btn">✏️ <span>Dessiner</span> <span class="plan-draw-chevron">▾</span></summary>
+                        <div class="plan-draw-options">
+                            <button type="button" class="plan-tool-btn" data-tool="line" onclick="setPlanTool('line')" title="Ligne">➕ <span>Ligne</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="rect" onclick="setPlanTool('rect')" title="Rectangle">▱ <span>Rectangle</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="circle" onclick="setPlanTool('circle')" title="Cercle">◯ <span>Cercle</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="arrow" onclick="setPlanTool('arrow')" title="Flèche">➤ <span>Flèche</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="pencil" onclick="setPlanTool('pencil')" title="Crayon">✎ <span>Crayon</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="text" onclick="setPlanTool('text')" title="Texte">Aa <span>Texte</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="move" onclick="setPlanTool('move')" title="Déplacer un dessin">⤧ <span>Déplacer dessin</span></button>
+                            <button type="button" class="plan-tool-btn" data-tool="delete" onclick="setPlanTool('delete')" title="Supprimer un dessin">⌫ <span>Supprimer</span></button>
+                        </div>
+                    </details>
+                    <span class="plan-toolbar-spacer"></span>
+                    <button type="button" class="btn plan-zoom-btn" onclick="planZoom(1.25)" aria-label="Zoom avant">＋</button>
+                    <button type="button" class="btn plan-zoom-btn" onclick="planZoom(0.8)" aria-label="Zoom arrière">－</button>
+                    <button type="button" class="btn plan-zoom-btn" onclick="window.__planKeep = null; planResetView()" aria-label="Réinitialiser la vue">↺ Vue</button>
                 </div>
                 <div class="plan-row-colors" style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
                     <span style="font-weight:bold; font-size:0.9rem;">Couleur :</span>
@@ -209,6 +216,10 @@
                     <span style="font-weight:bold; font-size:0.9rem; margin-left:10px;">Épaisseur :</span>
                     <input type="range" id="planWidthRange" min="1" max="10" value="3" style="flex:1; min-width:100px;">
                 </div>
+                <div id="planContextBar" style="display:none;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 10px;margin:0 0 8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;position:sticky;top:0;z-index:5;">
+                    <span class="plan-context-pin">📍</span>
+                </div>
+                <div id="planLocalFeedback" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin:0 0 8px;background:#fff3df;border:1px solid #f0c27b;border-radius:8px;color:#754500;font-weight:600;"></div>
                 <div class="plan-canvas-wrap" style="border:1px solid var(--border); border-radius:10px; overflow:hidden; background:#eef1f3; touch-action:none;">
                     <canvas id="planCanvas" style="display:block; width:100%; height:55vh; touch-action:none;"></canvas>
                 </div>
@@ -259,9 +270,9 @@
 
         <!-- MODE VISITE GUIDÉE : couche additive au-dessus du formulaire (mêmes données : structureTree / nodeData) -->
         <div id="gvOverlay" role="dialog" aria-modal="true" aria-label="Visite guidée" aria-live="polite">
-            <div id="gvBar"><div id="gvCrumb"></div><div id="gvStat"></div><button type="button" id="gvNiv" onclick="gv.crumb(\'niv\')" style="display:none">Niveau / scène</button><button type="button" id="gvTools" onclick="vtbTools.open()" aria-label="Boîte à outils" title="Boîte à outils">🧰</button><button type="button" id="gvQuit" onclick="gv.quit()">✕ Quitter</button></div>
+            <div id="gvBar"><div id="gvCrumb"></div><div id="gvStat"></div><button type="button" id="gvTools" onclick="vtbTools.open()" aria-label="Boîte à outils" title="Boîte à outils">🧰</button><button type="button" id="gvQuit" onclick="gv.quit()">✕ Quitter</button></div>
             <div id="gvBody"></div>
-            <div id="gvFoot"><div id="gvFootGrip" role="separator" aria-orientation="horizontal" aria-valuemin="14" aria-valuemax="72" aria-valuenow="28" aria-valuetext="28 % de la hauteur de l'écran" aria-label="Agrandir ou réduire le plan (glisser, ou toucher pour changer de taille)" tabindex="0" title="Glisser pour agrandir le plan"></div><div id="gvFootBar"><b id="gvFootTitle">&#128506; Plans <small style="font-weight:400">(touchez le plan pour modifier)</small></b><button type="button" id="gvPlansBtn" onclick="gv.plansEdit()">&#9998; Modifier</button></div><div id="gvFootHost"></div></div>
+            <div id="gvFoot"><div id="gvFootGrip" role="separator" aria-orientation="horizontal" aria-valuemin="14" aria-valuemax="72" aria-valuenow="28" aria-valuetext="28 % de la hauteur de l'écran" aria-label="Agrandir ou réduire le plan (glisser, ou toucher pour changer de taille)" tabindex="0" title="Glisser pour agrandir le plan"></div><div id="gvFootBar"><b id="gvFootTitle">&#128506; Plan — outils toujours disponibles</b></div><div id="gvFootHost"></div></div>
 
             <div id="gvSnack"><span id="gvSnackMsg"></span><button type="button" onclick="gv.undo()">Annuler</button></div>
         </div>

@@ -1,4 +1,27 @@
-        const VTB_VERSION = '1.1.24';
+        const VTB_VERSION = '1.1.31';
+        // Le service worker est la source de vérité pour la version réellement servie.
+        // Le numéro du titre et de l'onglet est mis à jour dès que le SW actif répond.
+        function syncVisibleAppVersion(version = VTB_VERSION) {
+            const rawVersion = String(version || VTB_VERSION).replace(/^vtb-/i, '');
+            // En prévisualisation Pages, le SW utilise un identifiant SHA pour le cache ;
+            // le titre conserve la version fonctionnelle de l'application.
+            const cleanVersion = /^preview-/i.test(rawVersion) ? VTB_VERSION : rawVersion;
+            const heading = document.querySelector('.container h1');
+            if (heading) heading.textContent = 'Visite VTB v' + cleanVersion;
+            document.title = 'Formulaire de Visite VTB (Smart) — v' + cleanVersion;
+        }
+        syncVisibleAppVersion();
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', event => {
+                if (event.data && event.data.type === 'VTB_VERSION' && event.data.version) {
+                    syncVisibleAppVersion(event.data.version);
+                }
+            });
+            navigator.serviceWorker.ready.then(registration => {
+                const worker = navigator.serviceWorker.controller || registration.active;
+                if (worker) worker.postMessage({ type: 'GET_VERSION' });
+            }).catch(() => {});
+        }
         const vtbCountLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
         const vtbAgentsLabel = value => {
             const names = String(value || '').split(/\s*(?:,|;|\bet\b)\s*/i).filter(Boolean);
@@ -453,7 +476,12 @@
                     toggle.textContent = boxes.length && boxes.every(cb => cb.checked) ? 'Tout décocher' : 'Tout cocher';
                 }
             }
-            if (save) saveData();
+            if (save) {
+                syncSelectedEBFromGeneral();
+                saveData();
+                renderTree();
+                if (typeof renderPlansUI === 'function') renderPlansUI();
+            }
         }
 
         function drawAutocomplete(results, isGPS = false) {
@@ -715,7 +743,7 @@
             return list.slice().sort((a, b) => (delaiRank(a.delai) - delaiRank(b.delai)) || (critRank(a.crit) - critRank(b.crit)) || (_gRank(a.gravity) - _gRank(b.gravity))).slice(0, n);
         }
         function liveIssues() {
-            const out = collectAllObservations().map(o => ({ nodeId: o.nodeId, critName: o.critName, gravity: o.gravity, crit: o.crit, delai: o.delai, section: 'Structure', place: o.label.split(' — ')[0], critere: o.label.split(' — ').slice(1).join(' — '), value: o.value }));
+            const out = collectAllObservations().map(o => { const critere=o.label.split(' — ').slice(1).join(' — '), fields=((nodeData[o.nodeId]||{}).fields)||{}, lines=String(fields.obs_node||'').split(String.fromCharCode(10)), line=lines.find(x=>x.startsWith('• '+critere+' :'))||''; let comment=line.includes(' — ')?line.split(' — ').slice(1).join(' — ').trim():''; const bracket=comment.lastIndexOf(' ['); if(bracket>=0 && comment.endsWith(']')) comment=comment.slice(0,bracket).trim(); return { nodeId:o.nodeId, critName:o.critName, gravity:o.gravity, crit:o.crit, delai:o.delai, section:'Structure', place:o.label.split(' — ')[0], critere, value:o.value, comment }; });
             (globalFiches || []).forEach(g => { if (g.gravity === 'red' || g.gravity === 'orange') out.push({ gravity: g.gravity, crit: g.crit || '', delai: g.delai || '', section: 'Fiche globale', place: vtbCountLabel((g.nodes || []).length, 'localisation', 'localisations'), critere: g.objet || g.critName || 'Désordre récurrent', value: g.valeur || '' }); });
             return out;
         }
@@ -723,13 +751,15 @@
     function collectSurveyNodes() { const out=[]; (function walk(n){(n.children||[]).forEach(c=>{if(LEVELS.includes(c.type))out.push(c);walk(c);});})(structureTree||defaultTree()); return out; }
         function bilanStats() {
             const lv = collectSurveyNodes();
-            const r = { total: 0, vus: 0, ras: 0, an: 0, inacc: 0, nobs: 0 };
+            const r = { total: 0, vus: 0, ras: 0, an: 0, inacc: 0, nobs: 0, nonVisite: 0, nonRenseigne: 0 };
             lv.forEach(L => (function walk(n) {
                 r.total++; const f = ((nodeData[n.id] || {}).fields) || {};
-                if (f.visite_inaccessible) { r.inacc++; r.vus++; if (/non observable/i.test(f.visite_inaccessible_motif || '')) r.nobs++; }
+                if (f.visite_non_visite) r.nonVisite++;
+                else if (f.visite_inaccessible) { r.inacc++; r.nobs++; r.vus++; }
                 else if (nodeGravity(n)) { r.an++; r.vus++; }
                 else if (f.visite_ras) { r.ras++; r.vus++; }
                 else if (nodeHasData(n.id)) r.vus++;
+                else r.nonRenseigne++;
                 (n.children || []).forEach(c => { if (!LEVELS.includes(c.type)) walk(c); });
             })(L));
             return r;
@@ -744,27 +774,30 @@
                 return cp && Array.isArray(cp[i.critName]) ? cp[i.critName].length : 0;
             };
             // Ne lister que les locaux terminaux sans saisie : les parents avec sous-locaux ne sont pas des oublis.
-            const notSeen = [], inacc = [];
+            const notSeen = [], inacc = [], nonVisited = [];
             collectSurveyNodes().forEach(L => (function walk(n, path) {
                 const f = ((nodeData[n.id] || {}).fields) || {}, name = path.concat(n.label).join(' > ');
-                if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
+                if (f.visite_non_visite) nonVisited.push(name);
+                else if (f.visite_inaccessible) inacc.push(name + ' : ' + (f.visite_inaccessible_motif || 'motif non précisé'));
                 else if (!(n.children || []).length && !nodeGravity(n) && !f.visite_ras && !nodeHasData(n.id)) notSeen.push(name);
                 (n.children || []).forEach(c => { if (!LEVELS.includes(c.type)) walk(c, path.concat(n.label)); });
             })(L, []));
             const urgent = sorted.filter(i => i.delai === 'conservatoire' || i.delai === 'immediat');
             const travaux = sorted.filter(i => i.delai && !['conservatoire', 'immediat'].includes(i.delai));
             const red = sorted.filter(i => i.gravity === 'red'), orange = sorted.filter(i => i.gravity !== 'red');
-            const li = i => '<li><span class="bilan-d">' + e(i.delai ? delaiLabel(i.delai) : 'Délai à préciser') + '</span> <b>' + e(i.place) + '</b> : ' + e(i.critere) + (i.value ? ' (' + e(i.value) + ')' : '') + '</li>';
+            const li = i => '<li><span class="bilan-d">' + e(i.delai ? delaiLabel(i.delai) : 'Délai à préciser') + '</span> <b>' + e(i.place) + '</b> : ' + e(i.critere) + (i.value ? ' (' + e(i.value) + ')' : '') + (i.comment ? '<br><span class="bilan-comment">Commentaire : ' + e(i.comment) + '</span>' : '') + '</li>';
             const tile = (cls, n, label, items, render) => '<details class="bilan-tile ' + cls + (n ? '' : ' empty') + '"' + (n ? '' : ' aria-disabled="true"') + '><summary><b>' + n + '</b> ' + label + '</summary>'
                 + (n ? '<ul class="bilan-list">' + items.map(render || li).join('') + '</ul>' : '') + '</details>';
             const txt = x => '<li>' + e(x) + '</li>';
             // Aide à la clôture : signalement non bloquant, les champs facultatifs ne bloquent pas la visite.
             const warns = [];
-            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i));
+            const noDelai = all.filter(i => !i.delai), noCrit = all.filter(i => !i.crit), noPhoto = red.filter(i => i.nodeId && !photosOf(i)), noComment = red.filter(i => i.nodeId && !i.comment);
             if (noDelai.length) warns.push(vtbCountLabel(noDelai.length, 'désordre', 'désordres') + ' sans délai d’intervention');
             if (noCrit.length) warns.push(vtbCountLabel(noCrit.length, 'désordre', 'désordres') + ' sans importance précisée');
             if (noPhoto.length) warns.push(vtbCountLabel(noPhoto.length, 'désordre non satisfaisant', 'désordres non satisfaisants') + ' sans photo');
-            if (notSeen.length) warns.push(vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' sans aucune saisie');
+            if (noComment.length) warns.push(vtbCountLabel(noComment.length, 'désordre critique', 'désordres critiques') + ' sans commentaire descriptif');
+            if (nonVisited.length) warns.push(vtbCountLabel(nonVisited.length, 'local', 'locaux') + ' explicitement non visité(s)');
+            if (notSeen.length) warns.push(vtbCountLabel(notSeen.length, 'local prévu', 'locaux prévus') + ' non renseigné(s)');
             const nbMark = (plansData || []).reduce((n, p) => n + (p.annotations || []).filter(a => a.type === 'marker').length, 0);
             const nbFg = (globalFiches || []).length;
             const verdict = !all.length ? 'Aucun désordre relevé pour le moment.'
@@ -779,7 +812,8 @@
                 + tile('crit', urgent.length, vtbCountLabel(urgent.length, 'mesure conservatoire / urgence', 'mesures conservatoires / urgences'), urgent)
                 + tile('plan', travaux.length, 'travaux à programmer', travaux)
                 + tile('na', inacc.length, vtbCountLabel(inacc.length, 'zone non observable / inaccessible', 'zones non observables / inaccessibles'), inacc, txt)
-                + tile('na', notSeen.length, vtbCountLabel(notSeen.length, 'local sans saisie', 'locaux sans saisie'), notSeen, txt)
+                + tile('na', nonVisited.length, vtbCountLabel(nonVisited.length, 'local non visité', 'locaux non visités'), nonVisited, txt)
+                + tile('na', notSeen.length, vtbCountLabel(notSeen.length, 'local non renseigné', 'locaux non renseignés'), notSeen, txt)
                 + '</div>'
                 + (warns.length ? '<div class="bilan-todo"><b>Points à vérifier avant clôture</b><ul>' + warns.map(txt).join('') + '</ul><small>Ces points sont des aides au contrôle et ne bloquent pas la clôture.</small></div>' : '<div class="bilan-todo ok"><b>Visite prête à être clôturée.</b><small>Aucun point de contrôle manquant détecté.</small></div>')
                 + '<small>' + vtbCountLabel((plansData || []).length, 'plan', 'plans') + ', ' + vtbCountLabel(nbMark, 'marqueur', 'marqueurs') + ', ' + vtbCountLabel(nbFg, 'fiche globale', 'fiches globales') + '.</small></div>';
@@ -965,13 +999,56 @@
 
         function manualSave() { saveData(); showToast(); }
 
-        function syncSelectedEBFromGeneral(fields) {
-            if(!structureTree || structureTree.type!=='batiment')return;
-            const labels = Array.isArray(fields.element_bati_lib) ? fields.element_bati_lib : (fields.element_bati_lib ? [fields.element_bati_lib] : []);
-            let ids=[]; try { ids=JSON.parse(fields.element_bati_id||'[]'); } catch(e) { ids=fields.element_bati_id ? [fields.element_bati_id] : []; }
-            if(!Array.isArray(ids)) ids=[ids];
-            const ch=structureTree.children||(structureTree.children=[]);
-            labels.forEach((raw,i)=>{const label=String(raw||'').trim(), dataId=String(ids[i]||'').trim(); if(!label)return; if(ch.some(n=>n.type==='eb'&&((dataId&&n.dataId===dataId)||(!dataId&&n.label===label))))return; ch.push({id:newNodeId(),type:'eb',label,dataId,collapsed:false,children:[]});});
+        // Les cases « visités » pilotent directement les racines du cheminement.
+        // Un EB/AE décoché et tout son contenu quittent l'arborescence.
+        function syncSelectedEBFromGeneral() {
+            if (!structureTree || structureTree.type !== 'batiment') return false;
+            const specs = [
+                { type: 'eb', listId: 'f_element_bati_list' },
+                { type: 'ae', listId: 'f_aire_ext_list' }
+            ];
+            const desired = [];
+            specs.forEach(spec => {
+                const list = document.getElementById(spec.listId);
+                if (!list) return;
+                list.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
+                    const label = String(cb.value || '').trim();
+                    if (label) desired.push({ type: spec.type, label, dataId: String(cb.dataset.id || '').trim() });
+                });
+            });
+            const children = structureTree.children || (structureTree.children = []);
+            const removedPhotoIds = [], removedNodeIds = [];
+            function removeRec(node) {
+                removedNodeIds.push(node.id);
+                removedPhotoIds.push(...photoIdsOfNodeData(nodeData[node.id]));
+                delete nodeData[node.id];
+                (node.children || []).forEach(removeRec);
+            }
+            const next = [];
+            desired.forEach(item => {
+                let node = children.find(n => n.type === item.type &&
+                    (item.dataId ? String(n.dataId || '') === item.dataId : n.label === item.label));
+                if (!node) node = { id: newNodeId(), type: item.type, label: item.label, dataId: item.dataId, collapsed: false, children: [] };
+                else {
+                    node.label = item.label;
+                    if (item.dataId) node.dataId = item.dataId;
+                }
+                next.push(node);
+            });
+            children.forEach(node => { if (!next.includes(node)) removeRec(node); });
+            structureTree.children = next;
+            if (removedNodeIds.length) {
+                const removed = new Set(removedNodeIds);
+                (plansData || []).forEach(plan => {
+                    plan.annotations = (plan.annotations || []).filter(a => !a.nodeId || !removed.has(a.nodeId));
+                    renumberMarkerGroups(plan);
+                });
+                pruneGlobalFiches(removedNodeIds, removedPhotoIds);
+                removedPhotoIds.forEach(pid => { delete photoAnnotations[pid]; });
+                deletePhotos(removedPhotoIds);
+                if (typeof lastPlanLocalCreation !== 'undefined' && lastPlanLocalCreation && removed.has(lastPlanLocalCreation.nodeId)) lastPlanLocalCreation = null;
+            }
+            return true;
         }
         function saveData() {
             if(!db || !currentInspectionId) return; // Ne rien sauver si on est sur le dashboard
@@ -1822,7 +1899,10 @@
             renderTree();
         }
 
-        function buildCritRowHTML(c) {
+        function buildCritRowHTML(c, fields = {}, critPhotos = {}) {
+            const value = String(fields[c.name] == null ? '' : fields[c.name]).trim();
+            const photoList = critPhotos[c.name] || [];
+            const filled = !!value || (Array.isArray(photoList) && photoList.length > 0);
             let stateHtml;
             if (!c.options) {
                 stateHtml = `<input type="text" name="${c.name}">`;
@@ -1842,7 +1922,7 @@
                 + CRITICITES.map(x => `<option value="${x.k}">${x.l}</option>`).join('') + '</select>'
                 + `<select class="crit-sel" name="${c.name}__delai" aria-label="Délai d'intervention" style="display:none"><option value="">Délai…</option>`
                 + DELAIS.map(x => `<option value="${x.k}">${x.l}</option>`).join('') + '</select>';
-            return `<div class="crit-row"><div class="crit-label">${escapeHtml(c.critere)}</div><div class="crit-state">${stateHtml}${photoBtn}${critSel}</div><div class="crit-photo-thumbs" id="critPhotoThumbs_${escapeHtml(c.name)}"></div></div>`;
+            return `<div class="crit-row${filled ? '' : ' criterion-empty'}"><div class="crit-label">${escapeHtml(c.critere)}</div><div class="crit-state">${stateHtml}${photoBtn}${critSel}</div><div class="crit-photo-thumbs" id="critPhotoThumbs_${escapeHtml(c.name)}"></div></div>`;
         }
 
         function toggleAccordion(headerEl) {
@@ -1906,21 +1986,28 @@
             saveNodeForm();
         }
 
-        function buildTableHTML(criteria) {
+        function buildTableHTML(criteria, fields = {}, critPhotos = {}, compact = false) {
             const groups = groupCriteria(criteria);
-            let html = '<div class="accordion">';
+            let html = compact ? '<button type="button" class="btn node-form-toggle" onclick="toggleNodeFormAll(this)">Afficher tous les critères</button>' : '';
+            html += '<div class="accordion' + (compact ? ' node-form-compact' : '') + '">';
             groups.forEach((g, gi) => {
                 const open = gi === 0;
                 const optional = OPTIONAL_CATEGORIES.includes(g.cat);
                 const slug = optional ? catSlug(g.cat) : '';
-                // Toggle Oui/Non : "cette catégorie existe-t-elle ici ?" — non répondu = comportement normal.
+                const hasAnswered = g.items.some(c => {
+                    const v = String(fields[c.name] == null ? '' : fields[c.name]).trim();
+                    const photos = critPhotos[c.name] || [];
+                    return !!v || (Array.isArray(photos) && photos.length > 0);
+                });
+                const categoryPresent = optional && !!fields[slug];
+                const emptyClass = hasAnswered || categoryPresent ? '' : ' category-empty';
                 const naToggle = optional ? `<span class="accordion-na-toggle" onclick="event.stopPropagation()">
                         <span>Présent ?</span>
                         <button type="button" class="na-btn" data-na="oui" onclick="setSectionNA(this,'${slug}','oui')">Oui</button>
                         <button type="button" class="na-btn" data-na="non" onclick="setSectionNA(this,'${slug}','non')">Non</button>
                         <input type="hidden" name="${slug}" value="">
                     </span>` : '';
-                html += `<div class="accordion-item" data-cat-slug="${slug}">
+                html += `<div class="accordion-item${emptyClass}" data-cat-slug="${slug}">
                     <div class="accordion-header" onclick="toggleAccordion(this)">
                         <span class="accordion-arrow">${open ? '&#9662;' : '&#9656;'}</span>
                         <span class="accordion-title">${escapeHtml(g.cat)}</span>
@@ -1928,13 +2015,14 @@
                         <span class="accordion-count">0/${g.items.length}</span>
                     </div>
                     <div class="accordion-body" style="display:${open ? 'block' : 'none'}">
-                        ${g.items.map(buildCritRowHTML).join('')}
+                        ${g.items.map(c => buildCritRowHTML(c, fields, critPhotos)).join('')}
                     </div>
                 </div>`;
             });
             html += '</div>';
+            const observation = String(fields.obs_node == null ? '' : fields.obs_node).trim();
             return html + `
-                <div class="section-extras">
+                <div class="section-extras${compact && !observation ? ' observation-empty' : ''}">
                     <div class="form-group"><label>Observation :</label><textarea name="obs_node" rows="3"></textarea></div>
                     <div class="form-group">
                         <label>Photos :</label>
@@ -1945,6 +2033,13 @@
                         <div id="modalPreview" class="photo-preview-container"></div>
                     </div>
                 </div>`;
+        }
+
+        function toggleNodeFormAll(button) {
+            const accordion = document.querySelector('#modalBody .accordion');
+            if (!accordion) return;
+            const showAll = accordion.classList.toggle('show-all-criteria');
+            button.textContent = showAll ? 'Masquer les critères vides' : 'Afficher tous les critères';
         }
 
         function findNode(id, node = structureTree) {
@@ -2191,6 +2286,7 @@
             if (newLabel && newLabel.trim() !== '') {
                 logAction('renommage', id, node.label + ' → ' + newLabel.trim());
                 node.label = newLabel.trim();
+                (plansData || []).forEach(p => (p.annotations || []).forEach(a => { if (a.nodeId === node.id && a.markerKind === 'room') { a.roomLabel = node.label; a.link = node.label; a.aCompleter = false; } }));
                 saveData();
                 renderTree();
             }
@@ -2217,11 +2313,34 @@
                 return false;
             }
             findParentAndRemove(structureTree);
+
+            // Les repères de locaux sont stockés séparément de l'arborescence.
+            // Quand un EB/AE (ou un local) disparaît, retirer aussi toutes les annotations
+            // qui pointent vers lui ou l'un de ses descendants. Les dessins libres restent.
+            const removedSet = new Set(removedNodeIds);
+            let removedPlanMarkers = 0;
+            (plansData || []).forEach(plan => {
+                const before = (plan.annotations || []).length;
+                plan.annotations = (plan.annotations || []).filter(annotation => !annotation.nodeId || !removedSet.has(annotation.nodeId));
+                removedPlanMarkers += before - plan.annotations.length;
+                renumberMarkerGroups(plan);
+            });
+            if (typeof lastPlanLocalCreation !== 'undefined' && lastPlanLocalCreation && removedSet.has(lastPlanLocalCreation.nodeId)) {
+                lastPlanLocalCreation = null;
+            }
+
             pruneGlobalFiches(removedNodeIds, removedPhotoIds);
+            // Retire aussi les repères du plan liés aux nœuds supprimés (EB et descendants).
+            const removedIds = new Set(removedNodeIds);
+            (plansData || []).forEach(plan => {
+                plan.annotations = (plan.annotations || []).filter(a => !a.nodeId || !removedIds.has(a.nodeId));
+            });
             removedPhotoIds.forEach(pid => { delete photoAnnotations[pid]; });
             saveData();
             deletePhotos(removedPhotoIds);
             renderTree();
+            if (typeof renderPlansUI === 'function') renderPlansUI();
+            if (removedPlanMarkers) showToast(removedPlanMarkers + ' repère(s) de plan supprimé(s) avec l’élément.', 'success');
         }
 
         function openNodeForm(nodeId) {
@@ -2232,11 +2351,13 @@
             currentModalNodeId = nodeId;
             logAction('ouverture_fiche', nodeId); saveDataDebounced(false);
             const tpl = templateForType(node.type);
+            const savedNode = nodeData[nodeId] || {};
+            const data = savedNode.fields || {};
+            const critPhotos = savedNode.critPhotos || {};
+            const hasSavedContent = nodeHasData(nodeId) || Object.values(critPhotos).some(list => Array.isArray(list) && list.length > 0);
             document.getElementById('modalTitle').textContent = node.label + ' — ' + tpl.title;
-            document.getElementById('modalBody').innerHTML = buildTableHTML(tpl.criteria);
+            document.getElementById('modalBody').innerHTML = buildTableHTML(tpl.criteria, data, critPhotos, hasSavedContent);
             document.getElementById('modalBody').insertAdjacentHTML('afterbegin', nodeGlobalBannerHTML(nodeId));
-
-            const data = (nodeData[nodeId] && nodeData[nodeId].fields) || {};
             for (const key in data) {
                 const els = document.getElementsByName(key);
                 Array.from(els).forEach(el => {
@@ -2250,7 +2371,6 @@
             });
             renderNodePhotos();
             updateAccordionCounts();
-            const critPhotos = (nodeData[nodeId] && nodeData[nodeId].critPhotos) || {};
             Object.keys(critPhotos).forEach(name => { updateNodeCritPhotoBadge(name); renderCritPhotoThumbs(name); });
             document.getElementById('nodeModalOverlay').style.display = 'flex';
         }
@@ -2342,7 +2462,7 @@
         let planPinchStartDist = null, planPinchStartScale = null;
         let planDragStart = null;
         let planDrawingAnnot = null;
-        let planMinScale = 0.2, planMaxScale = 6, planTap = null, planPinch = null, planMoving = null;
+        let planMinScale = 0.2, planMaxScale = 6, planTap = null, planPinch = null, planMoving = null, roomLongPressTimer = null;
         const planDpr = () => Math.min(window.devicePixelRatio || 1, 2.5);
 
         // --- Collecte des observations (désordres) pour suggestion auto + synthèse PDF ---
@@ -2369,6 +2489,21 @@
         }
 
         // --- Gestion des plans (liste, import, suppression) ---
+        function ensurePlanStatusLegend() {
+            const toolbar = document.getElementById('planToolbar');
+            const canvasWrap = toolbar && toolbar.querySelector('.plan-canvas-wrap');
+            if (!toolbar || !canvasWrap) return;
+            let legend = document.getElementById('gvPlanLegend');
+            if (!legend) {
+                legend = document.createElement('details');
+                legend.id = 'gvPlanLegend';
+                legend.innerHTML = '<summary>Légende des statuts</summary><span class="gv-leg todo"><i></i> Non renseigné</span><span class="gv-leg nonvisit"><i></i> Non visité</span><span class="gv-leg ras"><i></i> RAS</span><span class="gv-leg orange"><i></i> À surveiller</span><span class="gv-leg red"><i></i> Non satisfaisant</span><span class="gv-leg inacc"><i></i> Inaccessible</span>';
+            }
+            if (legend.parentNode !== toolbar || legend.previousElementSibling !== canvasWrap) {
+                canvasWrap.insertAdjacentElement('afterend', legend);
+            }
+        }
+
         function renderPlansUI() {
             if (!window.__planKeep) window.__planKeep = planViewSnapshot();
             const sel = document.getElementById('planSelect');
@@ -2383,23 +2518,302 @@
             });
             if (plansData.length === 0) {
                 toolbar.style.display = 'none';
+                const cb = document.getElementById('planContextBar'); if (cb) cb.style.display = 'none';
+                const fb = document.getElementById('planLocalFeedback'); if (fb) { fb.style.display = 'none'; fb.innerHTML = ''; }
                 emptyMsg.style.display = 'block';
                 currentPlanIndex = -1;
                 return;
             }
             toolbar.style.display = 'block';
             emptyMsg.style.display = 'none';
+            ensurePlanStatusLegend();
             if (currentPlanIndex < 0 || currentPlanIndex >= plansData.length) currentPlanIndex = 0;
             sel.value = currentPlanIndex;
             if (!planCanvas) initPlanCanvasEvents();
             loadPlanCanvas();
             renderAnnotationList();
+            renderPlanContextBar();
         }
 
         function selectPlan(idxStr) {
             trkStop(); currentPlanIndex = parseInt(idxStr, 10);
             loadPlanCanvas();
             renderAnnotationList();
+            renderPlanContextBar();
+        }
+
+
+        // --- Préparation rapide du cheminement depuis le plan ---
+        function planRootNodes() {
+            return (structureTree && structureTree.children || []).filter(n => n.type === 'eb' || n.type === 'ae');
+        }
+        function planLevelNodes(eb) {
+            return (eb && eb.children || []).filter(n => ['etage', 'cave'].includes(n.type));
+        }
+        function planLevelFromName(name, levels) {
+            const m = String(name || '').match(/(^|[^A-Z0-9])(RDC|N\+\s*\d+|N-\s*\d+)(?=$|[^A-Z0-9])/i);
+            if (!m) return null;
+            const wanted = m[2].replace(/\s+/g, '').toUpperCase();
+            return levels.find(n => String(n.label || '').replace(/\s+/g, '').toUpperCase() === wanted) || null;
+        }
+        function planContextLabel(node) {
+            if (!node) return 'Non défini';
+            if (node.type === 'ae') return node.label || 'Aire extérieure';
+            const m = String(node.label || '').match(/EB\s*0*\d+/i);
+            return m ? m[0].replace(/\s+/g, '') : String(node.label || '').split(':')[0].trim();
+        }
+        function ensurePlanContext(plan) {
+            if (!plan) return;
+            plan.ctx = plan.ctx || { ebId: null, niveauId: null };
+            const roots = planRootNodes();
+            let eb = roots.find(n => n.id === plan.ctx.ebId);
+            if (!eb && roots.length === 1) eb = roots[0];
+            if (!eb) return;
+            plan.ctx.ebId = eb.id;
+            if (eb.type === 'ae') { plan.ctx.niveauId = null; return; }
+            const levels = planLevelNodes(eb);
+            let level = levels.find(n => n.id === plan.ctx.niveauId);
+            if (!level) level = planLevelFromName(plan.name, levels);
+            if (!level && levels.length === 1) level = levels[0];
+            plan.ctx.niveauId = level ? level.id : null;
+        }
+        function setPlanContext(ebId, levelId) {
+            const plan = plansData[currentPlanIndex]; if (!plan) return;
+            plan.ctx = { ebId: ebId || null, niveauId: levelId || null };
+            saveDataDebounced(true); renderPlanContextBar();
+        }
+        function planLevelColor(node) {
+            if (!node) return '#64748b';
+            if (node.type === 'cave' || /^N-/i.test(node.label || '')) return '#8B5CF6';
+            if (/^RDC$/i.test(node.label || '')) return '#3553CF';
+            return '#0E8A6A';
+        }
+        function renderPlanContextBar() {
+            const bar = document.getElementById('planContextBar');
+            if (!bar) return;
+            const plan = plansData[currentPlanIndex];
+            if (!plan) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
+            bar.style.display = 'flex';
+            ensurePlanContext(plan);
+            const roots = planRootNodes();
+            const eb = roots.find(n => n.id === (plan.ctx && plan.ctx.ebId));
+            const levels = eb && eb.type !== 'ae' ? planLevelNodes(eb) : [];
+            const level = levels.find(n => n.id === (plan.ctx && plan.ctx.niveauId));
+            const esc = escapeHtml;
+            const rootControl = roots.length > 1
+                ? '<select class="plan-context-root-select" aria-label="Élément du plan" onchange="planContextEBChanged(this.value)">' + roots.map(n => '<option value="' + esc(n.id) + '"' + (eb && n.id === eb.id ? ' selected' : '') + '>' + esc((n.type === 'ae' ? 'AE · ' : 'EB · ') + planContextLabel(n)) + '</option>').join('') + '</select>'
+                : '<span class="plan-context-root">' + esc(eb ? (eb.type === 'ae' ? 'AE · ' : 'EB · ') + planContextLabel(eb) : 'Choisir EB / AE') + '</span>';
+            const levelChips = levels.map(n => '<button type="button" class="plan-level-chip' + (level && n.id === level.id ? ' active' : '') + '" style="--level-color:' + planLevelColor(n) + '" onclick="planContextLevelChanged(\'' + esc(n.id) + '\')" aria-pressed="' + (level && n.id === level.id ? 'true' : 'false') + '">' + esc(n.label) + '</button>').join('');
+            bar.innerHTML = '<span class="plan-context-pin">📍</span>' + rootControl
+                + (eb && eb.type !== 'ae' ? '<div class="plan-level-chips" role="group" aria-label="Niveau du plan">' + levelChips + '<button type="button" class="plan-context-add" onclick="addPlanLevel()" aria-label="Ajouter un niveau">＋ Niveau</button><button type="button" class="plan-context-next" onclick="nextPlanLevel()" ' + (levels.length ? '' : 'disabled') + '>Niveau suivant ▸</button></div>' : '')
+                + (level ? '<span class="plan-context-current">' + esc(level.label) + '</span>' : '');
+        }
+        // En visite guidée, le contexte du plan et le niveau réellement visité
+        // doivent toujours désigner le même EB. Sinon les créations sont forcées
+        // dans l'ancien S.niv même après avoir choisi un autre EB sur le plan.
+        function syncGuidedVisitPlanLevel(levelId) {
+            const overlay = document.getElementById('gvOverlay');
+            if (levelId && overlay && overlay.classList.contains('open') &&
+                typeof gv !== 'undefined' && gv && typeof gv.pickNiv === 'function') {
+                gv.pickNiv(levelId);
+            }
+        }
+        function planContextEBChanged(id) {
+            const eb = planRootNodes().find(n => n.id === id);
+            const levels = planLevelNodes(eb);
+            const level = eb && eb.type === 'eb' && levels.length ? levels[0] : null;
+            setPlanContext(id, level ? level.id : null);
+            if (eb && eb.type === 'eb' && !level) {
+                showToast('Cet EB ne contient aucun niveau. Ajoutez-en un avant de créer des locaux.', 'error');
+                return;
+            }
+            syncGuidedVisitPlanLevel(level && level.id);
+        }
+        function planContextLevelChanged(id) {
+            const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
+            if (eb && planLevelNodes(eb).some(n => n.id === id)) {
+                setPlanContext(eb.id, id);
+                syncGuidedVisitPlanLevel(id);
+            }
+        }
+        async function addPlanLevel() {
+            const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
+            if (!eb || eb.type !== 'eb') return;
+            const levels = planLevelNodes(eb);
+            const v = await uiPrompt('Nom du niveau :', { chips: ['RDC', 'N+1', 'N+2', 'N-1'], placeholder: 'Ex. : N+3', maxLength: 12, okLabel: 'Créer' });
+            if (!v) return;
+            const label = v.trim().toUpperCase().replace(/\s+/g, '');
+            if (!/^(RDC|N\+\d+|N-\d+)$/.test(label)) { showToast('Format attendu : RDC, N+1 ou N-1.', 'error'); return; }
+            const existing = levels.find(n => n.label.toUpperCase() === label);
+            if (existing) { setPlanContext(eb.id, existing.id); showToast('Ce niveau existe déjà.'); return; }
+            const type = label.startsWith('N-') ? 'cave' : 'etage';
+            addNode(eb.id, type, label, label);
+            const created = (eb.children || []).find(n => n.label === label);
+            if (created) setPlanContext(eb.id, created.id);
+        }
+        function nextPlanLevel() {
+            const plan = plansData[currentPlanIndex], eb = plan && findNode(plan.ctx && plan.ctx.ebId);
+            if (!eb || eb.type !== 'eb') return;
+            const levels = planLevelNodes(eb);
+            if (!levels.length) return;
+            const idx = levels.findIndex(n => n.id === (plan.ctx && plan.ctx.niveauId));
+            const next = levels[(idx + 1 + levels.length) % levels.length];
+            setPlanContext(eb.id, next.id);
+            showToast('Niveau : ' + next.label);
+        }
+
+        async function choosePlanContextForTap(plan) {
+            const roots = planRootNodes();
+            if (!roots.length) { showToast('Ajoutez d’abord un EB ou une aire extérieure dans le Cheminement VTB.', 'error'); return null; }
+            let eb = roots.find(n => n.id === (plan.ctx && plan.ctx.ebId));
+            if (!eb) {
+                if (roots.length === 1) eb = roots[0];
+                else {
+                    const labels = roots.map(n => (n.type === 'ae' ? 'AE · ' : 'EB · ') + planContextLabel(n));
+                    const picked = await uiPrompt('Sur quel élément se trouve ce plan ?', { chips: labels, placeholder: 'Choisir un EB / une aire', maxLength: 80, okLabel: 'Continuer' });
+                    const ix = labels.indexOf(picked);
+                    if (ix < 0) return null;
+                    eb = roots[ix];
+                }
+            }
+            if (eb.type === 'ae') { plan.ctx = { ebId: eb.id, niveauId: null }; saveDataDebounced(true); renderPlanContextBar(); return eb; }
+            const levels = planLevelNodes(eb);
+            let level = levels.find(n => n.id === (plan.ctx && plan.ctx.niveauId)) || planLevelFromName(plan.name, levels);
+            if (!level && levels.length === 1) level = levels[0];
+            if (!level && levels.length > 1) {
+                const picked = await uiPrompt('À quel niveau se trouve ce plan ?', { chips: levels.map(n => n.label), placeholder: 'Choisir un niveau', maxLength: 20, okLabel: 'Continuer' });
+                level = levels.find(n => n.label === picked);
+            }
+            if (!level && levels.length === 0) {
+                const picked = await uiPrompt('Aucun niveau n’existe sous cet EB. Créer le niveau du plan ?', { chips: ['RDC', 'N+1', 'N-1'], placeholder: 'Ex. : N+2', maxLength: 12, okLabel: 'Créer' });
+                const label = String(picked || '').trim().toUpperCase().replace(/\s+/g, '');
+                if (!/^(RDC|N\+\d+|N-\d+)$/.test(label)) return null;
+                const type = label.startsWith('N-') ? 'cave' : 'etage';
+                addNode(eb.id, type, label, label);
+                level = (eb.children || []).find(n => n.label === label);
+            }
+            if (!level) return null;
+            plan.ctx = { ebId: eb.id, niveauId: level.id };
+            saveDataDebounced(true); renderPlanContextBar();
+            return level;
+        }
+
+        let lastPlanLocalCreation = null;
+        function undoPlanLocalCreation() {
+            const last = lastPlanLocalCreation; if (!last) return;
+            const plan = plansData.find(p => p.id === last.planId);
+            const parent = findNode(last.parentId);
+            if (plan) plan.annotations = (plan.annotations || []).filter(a => a.id !== last.annotationId);
+            if (parent) parent.children = (parent.children || []).filter(n => n.id !== last.nodeId);
+            delete nodeData[last.nodeId];
+            lastPlanLocalCreation = null;
+            saveData(); renderTree(); redrawPlan(); renderAnnotationList();
+            const fb = document.getElementById('planLocalFeedback'); if (fb) fb.innerHTML = '';
+            showToast('Dernier local annulé.');
+        }
+        function openPlanRoomMarker(nodeId) {
+            if (!nodeId || !findNode(nodeId)) return;
+            openNodeForm(nodeId);
+        }
+
+        async function showPlanRoomCard(annotation) {
+            const node = annotation && annotation.nodeId && findNode(annotation.nodeId);
+            if (!node) { showToast('Ce repère est détaché de la structure. Il reste sur le plan.', 'error'); return; }
+            const path = nodePathLabel(node.id) || node.label;
+            const children = node.children || [];
+            const actions = ['Ouvrir la fiche', 'Renommer', 'Changer le type', '+ Sous-local', 'Détacher le repère']
+                .concat(children.map(c => '↳ ' + c.label));
+            const choice = await uiPrompt(path, { chips: actions, placeholder: 'Choisir une action', maxLength: 80, okLabel: 'Valider' });
+            if (!choice) return;
+            if (choice === 'Ouvrir la fiche') { openNodeForm(node.id); return; }
+            if (choice === 'Renommer') {
+                const name = await uiPrompt('Nouveau nom du local :', { value: node.label, maxLength: 80, okLabel: 'Renommer' });
+                if (!name || !name.trim()) return;
+                node.label = name.trim(); annotation.roomLabel = node.label; annotation.link = node.label; annotation.aCompleter = false;
+                logAction('renommage', node.id, 'Local depuis le plan : ' + node.label);
+                saveData(); renderTree(); redrawPlan(); renderAnnotationList(); return;
+            }
+            if (choice === 'Changer le type') {
+                const typeChoice = await uiPrompt('Type du local :', { chips: ['Local', 'Escalier', 'Scène'], okLabel: 'Appliquer' });
+                const types = { 'Local': 'zone', 'Escalier': 'escalier', 'Scène': 'exterieur' };
+                if (!types[typeChoice]) return;
+                node.type = types[typeChoice]; saveData(); renderTree(); return;
+            }
+            if (choice === '+ Sous-local') {
+                addNode(node.id, 'zone', 'Sous-local');
+                const child = (node.children || [])[node.children.length - 1];
+                if (child) { renderTree(); openNodeForm(child.id); }
+                return;
+            }
+            if (choice === 'Détacher le repère') {
+                annotation.nodeId = null; annotation.aCompleter = false; annotation.link = 'Repère détaché';
+                saveData(); redrawPlan(); renderAnnotationList(); showToast('Repère détaché : le local reste dans le cheminement.'); return;
+            }
+            const child = children.find(c => choice === '↳ ' + c.label);
+            if (child) openNodeForm(child.id);
+        }
+        async function createLocalFromPlan(x, y, kind = 'local') {
+            const plan = plansData[currentPlanIndex];
+            if (!plan || !planImageEl || !planImageEl.naturalWidth || !planImageEl.naturalHeight) return;
+            ensurePlanContext(plan);
+            // En visite guidée, le niveau de visite est la source de vérité.
+            // Le contexte du plan peut avoir été changé pendant l'édition : ne pas créer
+            // le local dans un autre étage, sinon il disparaît du décompte du niveau courant.
+            const guidedVisitOpen = !!document.getElementById('gvOverlay')?.classList.contains('open');
+            const visitLevelId = guidedVisitOpen && typeof gv !== 'undefined' && gv.currentLevelId ? gv.currentLevelId() : null;
+            let parent = (visitLevelId && findNode(visitLevelId)) || findNode((plan.ctx && (plan.ctx.niveauId || plan.ctx.ebId)) || null);
+            if (!parent || (parent.type !== 'ae' && !['etage', 'cave'].includes(parent.type))) {
+                parent = await choosePlanContextForTap(plan);
+                if (!parent) return;
+            }
+            const hitId = hitTestAnnotation(x, y);
+            const hit = (plan.annotations || []).find(a => a.id === hitId && a.type === 'marker' && a.markerKind === 'room');
+            if (hit) { if (guidedVisitOpen && hit.nodeId && typeof gv !== 'undefined') gv.pickLoc(hit.nodeId); else showPlanRoomCard(hit); return; }
+
+            const definitions = {
+                local: { type: 'zone', prefix: 'Local', color: '#0E8A6A' },
+                horizontal: { type: 'zone', prefix: 'Circulation horizontale', color: '#0D9488' },
+                vertical: { type: 'escalier', prefix: 'Circulation verticale', color: '#7C3AED' }
+            };
+            // Aligner le contexte de ce plan sur le niveau réellement visité.
+            if (visitLevelId && parent.id === visitLevelId) {
+                let owner = null;
+                for (const root of planRootNodes()) {
+                    if (root.id === parent.id || (function has(n) { return (n.children || []).some(c => c.id === parent.id || has(c)); })(root)) { owner = root; break; }
+                }
+                if (owner) {
+                    plan.ctx = { ebId: owner.id, niveauId: owner.type === 'ae' ? null : parent.id };
+                    saveDataDebounced(true);
+                    renderPlanContextBar();
+                }
+            }
+            const def = definitions[kind] || definitions.local;
+            const number = countChildrenWithPrefix(parent, def.prefix) + 1;
+            const nodeId = newNodeId(), annotationId = 'a' + Date.now() + Math.floor(Math.random() * 1000);
+            const markerColor = kind === 'local'
+                ? (parent.type === 'ae' ? '#D97706' : parent.type === 'cave' ? '#8B5CF6' : /^RDC$/i.test(parent.label) ? '#3553CF' : def.color)
+                : def.color;
+            const label = def.prefix + ' ' + number;
+            const node = { id: nodeId, type: def.type, label, collapsed: false, children: [] };
+            parent.children = parent.children || []; parent.children.push(node); parent.collapsed = false;
+            const xr = Math.max(0, Math.min(1, x / planImageEl.naturalWidth));
+            const yr = Math.max(0, Math.min(1, y / planImageEl.naturalHeight));
+            plan.annotations = plan.annotations || [];
+            const annotation = { id: annotationId, type: 'marker', markerKind: 'room', color: markerColor, x, y, xRatio: xr, yRatio: yr, num: number, link: label, nodeId, roomLabel: label, aCompleter: true };
+            plan.annotations.push(annotation);
+            lastPlanLocalCreation = { planId: plan.id, parentId: parent.id, nodeId, annotationId };
+            logAction(kind === 'local' ? 'creation_local_plan' : 'creation_circulation_plan', nodeId, label + ' — ' + plan.name);
+            saveData(); renderTree(); redrawPlan(); renderAnnotationList(); renderPlanContextBar();
+            const fb = document.getElementById('planLocalFeedback');
+            if (fb) {
+                fb.style.display = 'flex';
+                fb.innerHTML = '<span>✓ ' + escapeHtml(label) + ' créé</span><button type="button" onclick="undoPlanLocalCreation()">Annuler</button>';
+                window.setTimeout(() => { if (fb && lastPlanLocalCreation && lastPlanLocalCreation.nodeId === nodeId) fb.style.display = 'none'; }, 4000);
+            }
+            showToast(label + ' créé.');
+            // Le local est immédiatement sélectionné dans la visite, donc le repère
+            // et les compteurs affichent tout de suite le nouvel élément à inspecter.
+            if (guidedVisitOpen && typeof gv !== 'undefined' && gv.planLocalCreated) gv.planLocalCreated(nodeId, parent.id);
         }
 
         // Import d'un plan : image, ou PDF (chaque page est rendue en image via PDF.js, 10 pages max).
@@ -2472,6 +2886,8 @@
             if (!name || name === plan.name) return;
             logAction('renommage', null, 'Plan : ' + plan.name + ' → ' + name);
             plan.name = name;
+            const level = planLevelFromName(name, planLevelNodes(findNode(plan.ctx && plan.ctx.ebId)));
+            if (level) plan.ctx = Object.assign({}, plan.ctx || {}, { niveauId: level.id });
             saveDataDebounced(true);
             renderPlansUI();
         }
@@ -2491,7 +2907,14 @@
         function setPlanTool(tool) {
             planTool = tool;
             if (tool !== 'room') pendingRoomMarkerId = null;
-            document.querySelectorAll('.plan-tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+            document.querySelectorAll('#planToolbar [data-tool]').forEach(b => {
+                const active = b.dataset.tool === tool;
+                b.classList.toggle('active', active);
+                b.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            const menu = document.getElementById('planDrawMenu');
+            const drawingTools = ['line', 'rect', 'circle', 'arrow', 'pencil', 'text', 'move', 'delete'];
+            if (menu) menu.classList.toggle('has-active', drawingTools.includes(tool));
         }
         function setPlanColor(color, el) {
             planColor = color;
@@ -2516,7 +2939,22 @@
             planCanvas.addEventListener('wheel', onPlanWheel, { passive: false });
             const widthRange = document.getElementById('planWidthRange');
             if (widthRange) widthRange.addEventListener('input', () => redrawPlan());
-            window.addEventListener('resize', () => { if (currentStep === 2) { resizePlanCanvasToContainer(); redrawPlan(); } });
+            const refreshCanvas = () => {
+                if (currentStep === 2 || (document.getElementById('gvFoot') && document.getElementById('gvFoot').classList.contains('edit'))) {
+                    const beforeW = planCanvas.clientWidth, beforeH = planCanvas.clientHeight;
+                    resizePlanCanvasToContainer();
+                    if (beforeW > 0 && beforeH > 0) redrawPlan();
+                    else if (planImageEl && planImageEl.complete && planImageEl.naturalWidth) planResetView();
+                }
+            };
+            window.addEventListener('resize', refreshCanvas);
+            window.addEventListener('orientationchange', () => requestAnimationFrame(refreshCanvas));
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(refreshCanvas); });
+            if (window.ResizeObserver) {
+                const observer = new ResizeObserver(() => requestAnimationFrame(refreshCanvas));
+                const host = planCanvas.parentElement;
+                if (host) observer.observe(host);
+            }
         }
 
         function resizePlanCanvasToContainer() {
@@ -2533,7 +2971,25 @@
             const plan = plansData[currentPlanIndex];
             if (!plan) return;
             planImageEl = new Image();
-            planImageEl.onload = () => planResetView();
+            planImageEl.onload = () => {
+                // À la première ouverture, le conteneur peut ne pas avoir fini son layout
+                // (onglet/étape/volet qui vient de devenir visible). Attendre une vraie taille.
+                let attempts = 0;
+                const settleCanvas = () => {
+                    resizePlanCanvasToContainer();
+                    const rect = planCanvas && planCanvas.getBoundingClientRect();
+                    if (rect && rect.width > 0 && rect.height > 0) {
+                        planResetView();
+                        if (window.__gvFocusNodeId && typeof gv !== 'undefined') {
+                            const id = window.__gvFocusNodeId; window.__gvFocusNodeId = null; gv.centerPlanNode(id);
+                        }
+                    } else if (attempts++ < 12) {
+                        requestAnimationFrame(settleCanvas);
+                    }
+                };
+                requestAnimationFrame(settleCanvas);
+            };
+            planImageEl.onerror = () => showToast('Impossible de charger l’image du plan.', 'error');
             planImageEl.src = plan.image;
         }
 
@@ -2659,8 +3115,19 @@
             if (planTool === 'pan') { planDragStart = { px, py, ox: planView.offsetX, oy: planView.offsetY }; return; }
             // Marqueur / texte / suppression : l'action part au RELÂCHEMENT d'un simple toucher (pas d'un glissement
             // ni d'un pincement) ; un glissement à un doigt déplace le plan.
-            if (['delete', 'marker', 'room', 'text', 'trk'].includes(planTool)) {
-                planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w };
+            if (['delete', 'marker', 'room', 'circulationH', 'circulationV', 'text', 'trk'].includes(planTool)) {
+                const roomHit = planTool === 'room' ? (plansData[currentPlanIndex].annotations || []).find(a => a.id === hitTestAnnotation(world.x, world.y) && a.type === 'marker' && a.markerKind === 'room') : null;
+                planTap = { id: e.pointerId, px, py, ox: planView.offsetX, oy: planView.offsetY, moved: false, tool: planTool, w, roomHitId: roomHit && roomHit.id };
+                if (roomHit) {
+                    const pointerId = e.pointerId, annotationId = roomHit.id, startX = world.x, startY = world.y;
+                    roomLongPressTimer = window.setTimeout(() => {
+                        if (planTap && planTap.id === pointerId && !planTap.moved) {
+                            planTap = null;
+                            planMoving = { id: annotationId, lx: startX, ly: startY, moved: false, longPressed: true };
+                        }
+                        roomLongPressTimer = null;
+                    }, 500);
+                }
                 return;
             }
             if (['line', 'rect', 'arrow', 'circle'].includes(planTool)) {
@@ -2731,12 +3198,14 @@
         }
 
         async function onPlanPointerUp(e) {
+            if (roomLongPressTimer) { clearTimeout(roomLongPressTimer); roomLongPressTimer = null; }
             planPointers.delete(e.pointerId);
             if (planPointers.size < 2) { planPinchStartDist = null; planPinch = null; }
             planDragStart = null;
             if (planMoving) {
                 const m = planMoving; planMoving = null;
-                if (m.moved) { const p = plansData[currentPlanIndex]; if (p) logAction('deplacement_dessin', null, p.name); saveDataDebounced(true); renderAnnotationList(); }
+                if (m.moved) { const p = plansData[currentPlanIndex]; const a = p && (p.annotations || []).find(x => x.id === m.id); if (a && a.markerKind === 'room' && planImageEl && planImageEl.naturalWidth) { a.xRatio = Math.max(0, Math.min(1, a.x / planImageEl.naturalWidth)); a.yRatio = Math.max(0, Math.min(1, a.y / planImageEl.naturalHeight)); } if (p) logAction('deplacement_dessin', null, p.name); saveDataDebounced(true); renderAnnotationList(); }
+                else if (m.longPressed) { const p = plansData[currentPlanIndex], a = p && (p.annotations || []).find(x => x.id === m.id); if (a && document.getElementById('gvOverlay')?.classList.contains('open') && a.nodeId && typeof gv !== 'undefined') gv.pickLoc(a.nodeId); else if (a) showPlanRoomCard(a); }
                 return;
             }
             if (planTap && planTap.id === e.pointerId) {
@@ -2745,10 +3214,12 @@
                     const world = toWorld(t.px, t.py);
                     if (t.tool === 'trk') trkTap(world.x, world.y);
                     else if (t.tool === 'marker') addMarkerAt(world.x, world.y);
-                    else if (t.tool === 'room') addRoomMarkerAt(world.x, world.y);
+                    else if (t.tool === 'room') await createLocalFromPlan(world.x, world.y, 'local');
+                    else if (t.tool === 'circulationH') await createLocalFromPlan(world.x, world.y, 'horizontal');
+                    else if (t.tool === 'circulationV') await createLocalFromPlan(world.x, world.y, 'vertical');
                     else if (t.tool === 'delete') {
                         const hitId = hitTestAnnotation(world.x, world.y);
-                        if (hitId) { deleteAnnotation(hitId); showToast('Élément supprimé'); }
+                        if (hitId && await deleteAnnotation(hitId)) showToast('Élément supprimé');
                     } else if (t.tool === 'text') {
                         const txt = await uiPrompt('Texte à afficher sur le plan :', { placeholder: 'Ex. : fissure, infiltration…', maxLength: 120, okLabel: 'Poser' });
                         if (txt && txt.trim()) addTextAt(world.x, world.y, txt.trim(), t.w);
@@ -2821,26 +3292,13 @@
             });
         }
 
-        async function startRoomMarker() {
+        function startRoomMarker() {
             const plan = plansData[currentPlanIndex];
             if (!plan) { showToast("Importez d'abord un plan.", 'error'); return; }
-            const rooms = [];
-            const walk = (node, path) => {
-                if (!node) return;
-                const nextPath = node.id === 'root' ? path : path.concat(node.label || 'Sans nom');
-                const children = node.children || [];
-                if (node.id !== 'root' && node.type !== 'batiment' && children.length === 0) {
-                    rooms.push({ id: node.id, path: nextPath.join(' › ') });
-                }
-                children.forEach(child => walk(child, nextPath));
-            };
-            walk(structureTree || defaultTree(), []);
-            if (!rooms.length) { showToast("Créez d'abord les niveaux et les locaux dans l'étape 3.", 'error'); return; }
-            const selectedId = await chooseRoomForPlanMarker(rooms);
-            if (!selectedId) return;
-            pendingRoomMarkerId = selectedId;
+            ensurePlanContext(plan); renderPlanContextBar();
+            pendingRoomMarkerId = null;
             setPlanTool('room');
-            showToast('Touchez le plan à l’emplacement de « ' + ((findNode(selectedId) || {}).label || 'ce local') + ' ».');
+            showToast('Touchez un emplacement libre pour créer un local.');
         }
 
         function markerGroup(a) {
@@ -3250,6 +3708,8 @@
                 ctx.font = `bold ${(14 + (a.width || 3) * 2) / scale}px Segoe UI`;
                 ctx.fillText(a.text, a.x, a.y);
             } else if (a.type === 'marker') {
+                const visitStyle = (ctx === planCtx && typeof gv !== 'undefined' && gv && typeof gv.planMarkerState === 'function' && a.markerKind === 'room' && a.nodeId) ? gv.planMarkerState(a) : null;
+                if (visitStyle) { ctx.fillStyle = visitStyle.color; ctx.strokeStyle = '#fff'; }
                 const r = 14 / scale;
                 ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, Math.PI * 2); ctx.fill();
                 ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 / scale; ctx.stroke();
@@ -3258,6 +3718,12 @@
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 ctx.fillText(a.num, a.x, a.y);
                 ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+                if (visitStyle) {
+                    if (visitStyle.inaccessible) { ctx.save(); ctx.beginPath(); ctx.arc(a.x, a.y, r - 2 / scale, 0, Math.PI * 2); ctx.clip(); ctx.strokeStyle = '#475569'; ctx.lineWidth = 2 / scale; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(a.x-r,a.y+k*7/scale); ctx.lineTo(a.x+r,a.y+(k+3)*7/scale); ctx.stroke(); } ctx.restore(); }
+                    if (visitStyle.current) { ctx.beginPath(); ctx.arc(a.x,a.y,r+5/scale,0,Math.PI*2); ctx.strokeStyle='#111827'; ctx.lineWidth=3/scale; ctx.stroke(); }
+                    const label=String(visitStyle.label||'').slice(0,34), fs=12/scale, tw=Math.min(210/scale,label.length*fs*.58);
+                    if(label){const lx=a.x+r+7/scale,ly=a.y+4/scale;ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillRect(lx-3/scale,ly-fs,tw+7/scale,fs*1.55);ctx.fillStyle='#111827';ctx.font='600 '+fs+'px Segoe UI';ctx.fillText(label,lx,ly);}
+                }
                 // Petit repère si des photos sont liées à l'observation de ce marqueur.
                 const linkedPhotoCount = (a.nodeId && a.critName && nodeData[a.nodeId] && nodeData[a.nodeId].critPhotos)
                     ? (nodeData[a.nodeId].critPhotos[a.critName] || []).length : 0;
@@ -3271,6 +3737,20 @@
                     ctx.fillStyle = a.color || '#071F32';
                     ctx.fillText('📷', bx, by);
                     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+                }
+                const linkedNode = a.nodeId && findNode(a.nodeId);
+                const childCount = linkedNode ? (linkedNode.children || []).length : 0;
+                if (childCount > 0) {
+                    const bx = a.x + r * 0.9, by = a.y - r * 0.9, br = 7 / scale;
+                    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+                    ctx.strokeStyle = a.color || '#3553CF'; ctx.lineWidth = 1.5 / scale; ctx.stroke();
+                    ctx.fillStyle = a.color || '#3553CF'; ctx.font = 'bold ' + (8 / scale) + 'px Segoe UI';
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(childCount), bx, by);
+                }
+                if (a.aCompleter) {
+                    const bx = a.x + r * 0.85, by = a.y + r * 0.85, br = 4.5 / scale;
+                    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#FF9F1C'; ctx.fill();
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 / scale; ctx.stroke();
                 }
             }
         }
@@ -3546,27 +4026,76 @@
         // critère (nodeData[nodeId].critPhotos[critName]) directement depuis le plan. C'est la même
         // réserve de photos que celle affichée dans la fiche du local : ajouter une photo ici ou
         // depuis la fiche revient au même.
+        function annotationNodeGroup(nodeId) {
+            let found = null;
+            function walk(node, root, level) {
+                if (!node || found) return;
+                const nextRoot = ['eb', 'ae'].includes(node.type) ? node : root;
+                const nextLevel = ['etage', 'cave'].includes(node.type) ? node : level;
+                if (node.id === nodeId) { found = { root: nextRoot, level: nextLevel }; return; }
+                (node.children || []).forEach(child => walk(child, nextRoot, nextLevel));
+            }
+            if (structureTree) walk(structureTree, null, null);
+            const root = found && found.root, level = found && found.level;
+            if (root && root.type === 'ae') return { key: root.id, title: '🌳 ' + root.label };
+            if (root) return { key: root.id + '::' + (level ? level.id : 'none'), title: root.label + ' · ' + (level ? level.label : 'Niveau non défini') };
+            return { key: 'other', title: 'Autres repères' };
+        }
+
+        function roomSummary(nodeId, obs) {
+            const node = findNode(nodeId); if (!node) return null;
+            const nd = nodeData[nodeId] || {}, f = nd.fields || {}, g = nodeGravity(node);
+            const anomalies = obs.filter(o => o.nodeId === nodeId);
+            const photos = (nd.photos || []).length + Object.values(nd.critPhotos || {}).reduce((s, l) => s + (l || []).length, 0);
+            let label = 'À visiter', cls = 'todo';
+            if (f.visite_inaccessible) { label = 'Inaccessible'; cls = 'inacc'; }
+            else if (f.visite_non_visite) { label = 'Non visité'; cls = 'inacc'; }
+            else if (g === 'red') { label = 'Non satisfaisant'; cls = 'red'; }
+            else if (g === 'orange') { label = 'À surveiller'; cls = 'orange'; }
+            else if (f.visite_ras) { label = 'RAS'; cls = 'ras'; }
+            else if (nodeHasData(nodeId)) { label = 'Renseigné'; cls = 'ras'; }
+            return { node, label, cls, anomalies, photos };
+        }
+
         function renderAnnotationList() {
             const container = document.getElementById('planAnnotationList');
             if (!container) return;
             const plan = plansData[currentPlanIndex];
             if (!plan) { container.innerHTML = ''; return; }
             const obs = collectAllObservations();
-            const markers = plan.annotations.filter(a => a.type === 'marker');
+            const markers = (plan.annotations || []).filter(a => a.type === 'marker');
             if (markers.length === 0) {
                 container.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">Aucun marqueur sur ce plan.</p>';
                 return;
             }
-            container.innerHTML = markers.map(a => {
+            const groups = new Map();
+            markers.forEach(a => {
+                const roomMarker = a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel);
+                const group = roomMarker ? annotationNodeGroup(a.nodeId) : { key: 'other', title: 'Autres repères' };
+                if (!groups.has(group.key)) groups.set(group.key, { title: group.title, items: [] });
+                groups.get(group.key).items.push(a);
+            });
+            const renderMarker = a => {
                 if (a.markerKind === 'room' || (a.nodeId && !a.critName && a.roomLabel)) {
-                    const room = a.nodeId && findNode(a.nodeId);
-                    const roomName = room ? room.label : (a.roomLabel || 'Local supprimé');
-                    return `<div class="plan-annot-row" style="flex-wrap:wrap;">
+                    const s = a.nodeId && roomSummary(a.nodeId, obs);
+                    if (!s) return `<div class="plan-annot-row"><span class="plan-annot-badge" style="background:${a.color || '#3553CF'}">${a.num}</span>
+                        <strong>${escapeHtml(a.roomLabel || 'Local supprimé')}</strong><small style="color:var(--text-muted)">Local détaché</small>
+                        <button type="button" class="btn" style="padding:6px 10px;background:var(--danger-color);color:var(--surface);flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button></div>`;
+                    const id = escapeHtml(a.nodeId);
+                    const details = s.anomalies.length
+                        ? `<details class="room-details"><summary>${s.anomalies.length} anomalie${s.anomalies.length > 1 ? 's' : ''}</summary><ul>${s.anomalies.map(o =>
+                            `<li>${o.gravity === 'red' ? '🔴' : '🟠'} ${escapeHtml(o.label.split(' — ').slice(1).join(' — '))} : <b>${escapeHtml(o.value)}</b></li>`).join('')}</ul></details>` : '';
+                    return `<div class="plan-annot-row room-row">
                         <span class="plan-annot-badge" style="background:${a.color || '#3553CF'}">${a.num}</span>
-                        <strong style="min-width:90px;">🚪 ${escapeHtml(roomName)}</strong>
-                        <small style="color:var(--text-muted);">Repère de local</small>
-                        <button type="button" class="btn" style="padding:6px 10px; background:var(--danger-color); color:var(--surface); flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button>
-                    </div>`;
+                        <div class="room-main"><strong>🚪 ${escapeHtml(s.node.label)}</strong><small>${escapeHtml(nodePathLabel(s.node.id))}</small></div>
+                        <span class="room-chip ${s.cls}">${escapeHtml(s.label)}</span>
+                        <small class="room-count">${s.anomalies.length ? s.anomalies.length + ' anomalie(s) · ' : ''}📷 ${s.photos}</small>
+                        <div class="room-actions">
+                          <button type="button" class="btn" onclick="gv.openAt('${id}')" aria-label="Ouvrir la fiche de visite du local">📍</button>
+                          <button type="button" class="btn" onclick="openPlanRoomMarker('${id}')" aria-label="Ouvrir la fiche">📋</button>
+                          <button type="button" class="btn" onclick="renameNode('${id}').then(()=>{renderAnnotationList();redrawPlan();})" aria-label="Renommer">✏️</button>
+                          <button type="button" class="btn" style="background:var(--danger-color);color:var(--surface);" onclick="deleteAnnotation('${a.id}')" aria-label="Supprimer">&#128465;</button>
+                        </div>${details}</div>`;
                 }
                 const structKey = a.nodeId && a.critName ? a.nodeId + '::' + a.critName : '';
                 const isManual = !!a.link && !structKey;
@@ -3584,7 +4113,7 @@
                         onchange="setAnnotLinkManual('${a.id}', this.value)">`;
                 const photoGalleryHtml = structKey ? `<div class="plan-annot-photos" id="annotPhotos_${a.id}" data-node="${escapeHtml(a.nodeId)}" data-crit="${escapeHtml(a.critName)}"></div>
                     <label class="btn" style="padding:6px 10px; flex:none; cursor:pointer;">&#128247;
-                        <input type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="handleAnnotPhoto('${a.id}', this)">
+                        <input type="file" accept="image/*" capture="environment" multiple style="display:none;" onchange="handleAnnotPhoto('${a.id}', this)">
                     </label>` : '';
                 return `<div class="plan-annot-row" style="flex-wrap:wrap;">
                     <span class="plan-annot-badge" style="background:${a.color || 'var(--primary-color)'}">${a.num}</span>
@@ -3593,7 +4122,10 @@
                     ${photoGalleryHtml}
                     <button type="button" class="btn" style="padding:6px 10px; background:var(--danger-color); color:var(--surface); flex:none;" onclick="deleteAnnotation('${a.id}')">&#128465;</button>
                 </div>`;
-            }).join('');
+            };
+            container.innerHTML = Array.from(groups.values()).map(group =>
+                `<section class="plan-annot-group"><h4>${escapeHtml(group.title)}</h4><div class="plan-annot-group-items">${group.items.map(renderMarker).join('')}</div></section>`
+            ).join('');
             markers.forEach(a => { if (a.nodeId && a.critName) renderAnnotPhotoGallery(a); });
         }
 
@@ -3666,22 +4198,44 @@
             await addCritPhotos(a.nodeId, a.critName, files, () => renderAnnotPhotoGallery(a));
         }
 
-        function deleteAnnotation(annotId) {
+        async function deleteAnnotation(annotId) {
             const plan = plansData[currentPlanIndex];
             if (!plan) return;
             const idx = plan.annotations.findIndex(x => x.id === annotId);
             if (idx === -1) return;
-            const wasMarker = plan.annotations[idx].type === 'marker';
+            const annotation = plan.annotations[idx];
+            if (annotation.markerKind === 'room' && annotation.nodeId) {
+                const node = findNode(annotation.nodeId);
+                if (node) {
+                    const nd = nodeData[node.id] || {};
+                    const fields = nd.fields || {};
+                    const hasFields = Object.values(fields).some(v => v != null && String(v).trim() !== '');
+                    const hasPhotos = (nd.photos || []).length > 0 || Object.values(nd.critPhotos || {}).some(v => Array.isArray(v) && v.length);
+                    const hasChildren = (node.children || []).length > 0;
+                    if (hasFields || hasPhotos || hasChildren) {
+                        if (!(await uiConfirm('Ce local contient des données ou des sous-locaux. Supprimer uniquement son repère du plan ?', { okLabel: 'Détacher le repère', danger: true }))) return false;
+                    } else {
+                        let parent = null;
+                        (function walk(n) { (n.children || []).forEach(c => { if (c.id === node.id) parent = n; else if (!parent) walk(c); }); })(structureTree);
+                        if (parent) parent.children = parent.children.filter(c => c.id !== node.id);
+                        delete nodeData[node.id];
+                        logAction('suppression_local_plan', node.id, node.label);
+                        renderTree();
+                    }
+                }
+            }
+            const wasMarker = annotation.type === 'marker';
             plan.annotations.splice(idx, 1);
             if (wasMarker) renumberMarkerGroups(plan);
             saveDataDebounced(true);
             redrawPlan();
             renderAnnotationList();
+            return true;
         }
 
         // --- EXPORT / IMPORT JSON ---
         // schemaVersion : à incrémenter si la forme du JSON change (utile pour l'import et la future comparaison SI-VTB).
-        const EXPORT_SCHEMA_VERSION = 1;
+        const EXPORT_SCHEMA_VERSION = 2;
 
         function blobToBase64(blob) {
             return new Promise((resolve, reject) => {
@@ -3824,7 +4378,7 @@
             try { raw = JSON.parse(await file.text()); }
             catch (e) { showToast("Fichier JSON invalide.", "error"); return; }
 
-            if (!raw || raw.schemaVersion !== EXPORT_SCHEMA_VERSION) {
+            if (!raw || ![1, EXPORT_SCHEMA_VERSION].includes(raw.schemaVersion)) {
                 showToast("Version de schéma JSON non reconnue (" + (raw && raw.schemaVersion) + ").", "error");
                 return;
             }
@@ -3948,7 +4502,7 @@
 
         async function readJSONFile(file) {
             const raw = JSON.parse(await file.text());
-            if (raw.schemaVersion !== EXPORT_SCHEMA_VERSION) throw new Error('Version de schéma non reconnue dans ' + file.name);
+            if (![1, EXPORT_SCHEMA_VERSION].includes(raw.schemaVersion)) throw new Error('Version de schéma non reconnue dans ' + file.name);
             return raw;
         }
 
@@ -4972,7 +5526,8 @@ const gv = (function () {
         }
         return (path ? path + ' › ' : '') + n.label;
     };
-    const done = n => nodeHasData(n.id);
+    const visitState = n => { const f=((nodeData[n.id]||{}).fields)||{}; if(f.visite_non_visite)return 'non_visite'; if(f.visite_inaccessible)return 'non_observable'; const g=nodeGravity(n); if(g==='red')return 'red'; if(g==='orange')return 'orange'; if(f.visite_ras)return 'ras'; return nodeHasData(n.id)?'renseigne':'non_renseigne'; };
+    const done = n => !['non_renseigne'].includes(visitState(n));
     function refresh() { _gravCache = new Map(); saveData(); renderTree(); }
     function nd(id) { return nodeData[id] || (nodeData[id] = { fields: {}, photos: [] }); }
     function status(n) {
@@ -4980,13 +5535,31 @@ const gv = (function () {
         if (g === 'red') return '🔴';
         if (g === 'orange') return '🟠';
         const f = ((nodeData[n.id] || {}).fields) || {};
+        if (f.visite_non_visite) return '⏭️';
         if (f.visite_inaccessible) return '🚫';
         if (f.visite_ras) return '✅';
         if (globalFiches.some(g => (g.nodes || []).includes(n.id))) return '🔁';
         return done(n) ? '✔' : '⚪';
     }
-    function nextTodo(lv, fromId) { // prochain local non traité (cyclique), null si tout est vu
-        const l = items(lv), i = Math.max(0, l.findIndex(n => n.id === fromId));
+    function nextTodo(lv, fromId) { // prochain local non traité : proximité sur le plan, ordre de l'arbre en secours
+        const l = items(lv);
+        const plan = plansData[currentPlanIndex];
+        const markers = plan && (plan.annotations || []).filter(a => a.type === 'marker' && a.markerKind === 'room' && a.nodeId);
+        const origin = markers && markers.find(a => a.nodeId === fromId);
+        if (origin) {
+            const candidates = l.filter(n => n.id !== fromId && !done(n))
+                .map(n => ({ node: n, marker: markers.find(a => a.nodeId === n.id) }))
+                .filter(x => x.marker);
+            if (candidates.length) {
+                candidates.sort((a, b) => {
+                    const da = Math.hypot(a.marker.x - origin.x, a.marker.y - origin.y);
+                    const db = Math.hypot(b.marker.x - origin.x, b.marker.y - origin.y);
+                    return da - db;
+                });
+                return candidates[0].node.id;
+            }
+        }
+        const i = Math.max(0, l.findIndex(n => n.id === fromId));
         for (let k = 1; k <= l.length; k++) { const n = l[(i + k) % l.length]; if (!done(n)) return n.id; }
         return null;
     }
@@ -5034,21 +5607,18 @@ const gv = (function () {
     }
 
     function bar() {
-        const site = ($('f_etablissement').value || '').trim() || 'Site non défini';
-        const lv = S.niv ? findNode(S.niv) : null, n = S.loc ? findNode(S.loc) : null;
-        let h = `<span class="gv-c" onclick="gv.crumb('site')">${esc(site)}</span>`;
-        if (lv) h += `<span class="gv-sep">›</span><span class="gv-c" onclick="gv.crumb('niv')">${esc(lv.label)}</span>`;
-        if (lv && n && n.id !== lv.id) h += `<span class="gv-sep">›</span><span><b>${esc(nm(lv, n))}</b></span>`;
-        $('gvCrumb').innerHTML = h;
-        const nivBtn = $('gvNiv'); if (nivBtn) nivBtn.style.display = S.niv ? '' : 'none';
-        const s = stats(); $('gvStat').textContent = `${s.seen} vus · ${s.an} ⚠️`;
+        const labels = { niveau: 'Choix du niveau', local: 'Inspection des locaux', anom: 'Signalement d’anomalie', suite: 'Anomalie enregistrée' };
+        $('gvCrumb').innerHTML = '<span class="gv-bar-title">Visite guidée</span><span class="gv-bar-section">' + labels[S.screen] + '</span>';
+        const s = stats(), total = levels().reduce((v, lv) => v + items(lv).length, 0);
+        $('gvStat').textContent = `${s.seen}/${total} · ${s.an} anomalie(s)`;
     }
     function render(reset) {
         const b = $('gvBody'), t = b.scrollTop;
-        b.innerHTML = { niveau: vNiveau, local: vLocal, anom: vAnom, suite: vSuite }[S.screen]();
+        b.innerHTML = gvWhereCard() + { niveau: vNiveau, local: vLocal, anom: vAnom, suite: vSuite }[S.screen]();
         b.scrollTop = reset ? 0 : t;
         bar();
-        const foot = $('gvFoot'); if (foot) foot.style.display = (S.screen === 'anom' || (S.screen === 'local' && S.planVisible)) ? 'flex' : 'none';
+        try { redrawPlan(); } catch (e) { /* plan pas encore initialisé */ }
+        const foot = $('gvFoot'); if (foot) foot.style.display = 'flex';
         if (S.screen === 'anom') { thumbs(); requestAnimationFrame(() => { try { planResetView(); } catch (e) {} }); }
     }
     function go(s) { hideSnack(); S.screen = s; render(true); }
@@ -5074,6 +5644,63 @@ const gv = (function () {
         const owner = gvAncestorLabel(level, ['eb', 'ae']);
         return owner ? owner + ' — ' + level.label : level.label;
     }
+    function gvAncestorNode(node, types) {
+        if (!node) return null;
+        let result = null;
+        function walk(current, ancestors) {
+            if (!current || result) return;
+            if (current.id === node.id) {
+                for (let i = ancestors.length - 1; i >= 0; i--) {
+                    if (types.includes(ancestors[i].type)) { result = ancestors[i]; break; }
+                }
+                return;
+            }
+            (current.children || []).forEach(child => walk(child, ancestors.concat(current)));
+        }
+        walk(structureTree || defaultTree(), []);
+        return result;
+    }
+    function gvPlaceStatus(node) {
+        if (!node) return { label: 'Non sélectionné', kind: 'muted' };
+        const f = ((nodeData[node.id] || {}).fields) || {};
+        const g = nodeGravity(node);
+        if (f.visite_inaccessible) return { label: 'Inaccessible', kind: 'inacc' };
+        if (g === 'red') return { label: 'Non satisfaisant', kind: 'red' };
+        if (g === 'orange') return { label: 'À surveiller', kind: 'orange' };
+        if (f.visite_ras) return { label: 'RAS', kind: 'ras' };
+        if (done(node)) return { label: 'Renseigné', kind: 'filled' };
+        return { label: 'À visiter', kind: 'todo' };
+    }
+    function gvWhereCard() {
+        const site = ($('f_etablissement').value || '').trim() || 'Site non défini';
+        const level = S.niv ? findNode(S.niv) : null;
+        const selected = S.loc ? findNode(S.loc) : null;
+        const active = selected && level && selected.id !== level.id ? selected : null;
+        const owner = gvAncestorNode(active || level, ['eb', 'ae']);
+        // Le compteur principal suit l'EB actuellement sélectionné, pas tous les EB du site.
+        const scopeLevels = owner ? levels().filter(lv => {
+            const lvOwner = gvAncestorNode(lv, ['eb', 'ae']);
+            return lvOwner && lvOwner.id === owner.id;
+        }) : levels();
+        const scopeItems = scopeLevels.reduce((out, lv) => out.concat(items(lv)), []);
+        const total = scopeItems.length, seen = scopeItems.filter(done).length;
+        const levelItems = level ? items(level) : [];
+        const levelTotal = levelItems.length, levelSeen = levelItems.filter(done).length;
+        const pct = total ? Math.round(seen * 100 / total) : 0;
+        const place = active ? gvPlaceStatus(active) : null;
+        let h = '<section class="gv-where" aria-label="Votre position dans la visite">';
+        h += '<div class="gv-where-head"><div class="gv-where-total"><strong>' + seen + '<i>/</i>' + total + '</strong><small>locaux renseignés</small></div></div>';
+        h += '<div class="gv-where-path"><div class="gv-where-step"><small>ÉLÉMENT</small><strong>' + esc(owner ? owner.label : 'À identifier') + '</strong></div><span class="gv-where-sep">›</span><div class="gv-where-step"><small>NIVEAU</small><strong>' + esc(level ? level.label : 'À choisir') + '</strong></div></div>';
+        h += '<div class="gv-where-current"><div class="gv-where-current-label">LOCAL / ESPACE ACTUEL</div>';
+        h += active ? '<div class="gv-where-current-row"><strong>' + esc(nm(level, active)) + '</strong><span class="gv-where-status ' + place.kind + '">' + esc(place.label) + '</span></div>'
+            : '<strong class="gv-where-no-local">' + (level ? 'Aucun local sélectionné' : 'Sélectionnez un niveau pour commencer') + '</strong>';
+        h += '</div>';
+        h += '<div class="gv-where-progress"><div class="gv-where-progress-label"><span>Avancement de la visite</span><b>' + seen + ' / ' + total + '</b></div><div class="gv-where-track"><span style="width:' + pct + '%"></span></div>';
+        if (level) h += '<small>' + levelSeen + ' / ' + levelTotal + ' éléments renseignés dans ce niveau</small>';
+        h += '</div></section>';
+        return h;
+    }
+
     function gvSceneLabel(scene) {
         const local = gvAncestorLabel(scene, ['zone', 'escalier']);
         return local ? local + ' — ' + scene.label : scene.label;
@@ -5090,20 +5717,17 @@ const gv = (function () {
     }
     function vLocal() {
         const lv = findNode(S.niv), l = items(lv);
-        const seen = l.filter(done).length, total = l.length, pct = total ? Math.round(seen / total * 100) : 0;
-        let h = `<h2 class="gv-h">${TYPE_ICONS[lv.type]} ${esc(lv.label)} — quel local ?</h2>`;
-        h += `<div class="gv-progress"><div class="gv-progress-bar" style="width:${pct}%"></div></div><div class="gv-progress-label">${seen}/${total} locaux vus</div>`;
-        h += '<div class="gv-chips">' + l.map(n =>
-            `<button type="button" class="gv-chip ${S.loc === n.id ? 'on' : ''} ${done(n) ? '' : 'gv-todo'}" onclick="gv.pickLoc('${n.id}')">${status(n)} ${esc(nm(lv, n))}</button>`).join('') + '</div>';
-        if (l.every(done)) h += '<p style="color:var(--success-text);font-weight:700">✅ Tout ce niveau a été vu.</p>';
-        if (S.resume && S.resume !== S.loc && findNode(S.resume)) h += `<button type="button" class="gv-btn gv-dark" onclick="gv.pickLoc('${S.resume}')">↩ Reprendre : ${esc(nm(lv, findNode(S.resume)))}</button>`;
+        let h = '<h2 class="gv-h">Choisir un local</h2>';
+        h += '<details class="gv-room-list"><summary>Parcourir les locaux (' + l.length + ')</summary><div class="gv-chips">' + l.map(n =>
+            `<button type="button" class="gv-chip ${S.loc === n.id ? 'on' : ''} ${done(n) ? '' : 'gv-todo'}" onclick="gv.pickLoc('${n.id}')">${status(n)} ${esc(nm(lv, n))}</button>`).join('') + '</div></details>';
+        if (l.every(done)) h += '<p class="gv-all-done">✅ Tous les éléments de ce niveau ont été renseignés.</p>';
         const dis = S.loc ? '' : 'disabled';
         h += `<button type="button" class="gv-btn gv-ok" ${dis} onclick="gv.ras()">✔ Aucun désordre significatif (RAS)</button>`;
-        h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Local inaccessible / non visité</button>`;
+        h += `<button type="button" class="gv-btn gv-warn" ${dis} onclick="gv.inaccessible()">🚫 Non observable / inaccessible</button>`;
+        h += `<button type="button" class="gv-btn gv-dark" ${dis} onclick="gv.notVisited()">⏭️ Non visité</button>`;
         h += `<div class="gv-split">` + `<button type="button" class="gv-btn gv-ko" ${dis} onclick="gv.anom()">⚠️ Signaler une anomalie / Désordre</button>` + `<label class="gv-btn gv-ko gv-cam" style="${S.loc ? 'cursor:pointer' : 'opacity:.5;pointer-events:none'}" aria-label="Photo rapide">📷` + `<input type="file" accept="image/*" capture="environment" style="display:none" ${dis} onchange="gv.quickPhoto(this)"></label></div>`;
         h += globalBtn();
-        h += `<button type="button" id="gvShowPlanBtn" class="gv-link" onclick="gv.showPlan()">${S.planVisible ? "🗺️ Masquer le plan" : "🗺️ Afficher le plan"}</button>`; if (!S.loc) h += '<p style="color:var(--text-muted);text-align:center">Touchez le local ci-dessus pour l\'évaluer.</p>';
-        h += '<button type="button" class="gv-link" onclick="gv.crumb(\'niv\')">🏬 Changer de niveau</button>' + editLink;
+        h += editLink;
         return h;
     }
     function vAnom() {
@@ -5170,40 +5794,51 @@ const gv = (function () {
     function plansMount() {
         const panel = $('planPanel'); if (!panel) return;
         $('gvFootHost').appendChild(panel);
-        $('gvFoot').classList.remove('edit'); plansBtn();
-        if (typeof setPlanTool === 'function') setPlanTool('pan'); // aperçu : on déplace / on zoome seulement
-        if (!_tapBound) { // aperçu : pincement = zoom, glissement = déplacement ; un simple TOUCHER (sans bouger) ouvre la modification
+        ensurePlanStatusLegend();
+        $('gvFoot').classList.add('edit');
+        plansBtn(); // aucun basculement consultation/édition dans la visite guidée
+        if (typeof setPlanTool === 'function') setPlanTool('pan'); // plan directement manipulable
+        if (!_tapBound) { // Un tap sur un repère sélectionne le local ; pan/zoom reste natif au canvas.
             _tapBound = true;
             const wrap = panel.querySelector('.plan-canvas-wrap');
-            const isPreview = () => panel.parentNode === $('gvFootHost') && !$('gvFoot').classList.contains('edit') && planTool === 'pan';
+            const isPreview = () => panel.parentNode === $('gvFootHost') && planTool === 'pan';
             let t0 = null, multi = false;
-            wrap.addEventListener('pointerdown', e => {
-                if (!isPreview()) return;
-                if (t0 && t0.id !== e.pointerId) multi = true;      // 2e doigt : c'est un pincement, pas un toucher
-                else if (!t0) { t0 = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() }; multi = false; }
-            });
-            wrap.addEventListener('pointermove', e => { if (t0 && t0.id === e.pointerId && Math.hypot(e.clientX - t0.x, e.clientY - t0.y) > 10) multi = true; });
+            wrap.addEventListener('pointerdown', e => { if (!isPreview()) return; if (t0 && t0.id !== e.pointerId) multi = true; else if (!t0) { t0 = { id:e.pointerId, x:e.clientX, y:e.clientY }; multi = false; } });
+            wrap.addEventListener('pointermove', e => { if (t0 && t0.id === e.pointerId && Math.hypot(e.clientX-t0.x,e.clientY-t0.y)>10) multi = true; });
             wrap.addEventListener('pointerup', e => {
-                if (!t0 || t0.id !== e.pointerId) return;
-                const tap = !multi && Date.now() - t0.t < 500; t0 = null;
-                if (tap && isPreview()) gv.plansEdit();
+                if (!t0 || t0.id !== e.pointerId) return; const tap = !multi; t0 = null;
+                if (!tap || !isPreview()) return;
+                const canvas=$('planCanvas'), rect=canvas&&canvas.getBoundingClientRect(); if(!rect)return;
+                const world=toWorld(e.clientX-rect.left,e.clientY-rect.top); gv.pickPlanAt(world.x,world.y);
             });
             wrap.addEventListener('pointercancel', () => { t0 = null; });
-            $('planEmptyMsg').addEventListener('click', () => { if (isPreview()) gv.plansEdit(); });
         }
         setTimeout(renderPlansUI, 50);
     }
     function plansBtn() {
-        const e = $('gvFoot').classList.contains('edit');
-        $('gvPlansBtn').innerHTML = e ? '&#10003; Terminé' : '&#9998; Modifier';
+        const btn = $('gvPlansBtn');
+        if (btn) btn.remove();
     }
 
     return {
+        currentLevelId() { return S.niv; },
+        planLocalCreated(nodeId, parentId) {
+            if (!$('gvOverlay').classList.contains('open') || !S.niv || S.niv !== parentId || !findNode(nodeId)) return;
+            S.loc = nodeId;
+            S.screen = 'local';
+            persist();
+            render(true);
+            this.syncPlanToNode(nodeId);
+        },
+        pickPlanAt(x,y) { const p=plansData[currentPlanIndex]; if(!p)return; const hit=hitTestAnnotation(x,y), a=(p.annotations||[]).find(m=>m.id===hit&&m.type==='marker'&&m.markerKind==='room'&&m.nodeId); if(a&&findNode(a.nodeId))this.pickLoc(a.nodeId); },
+        planMarkerState(a) { const n=a&&findNode(a.nodeId); if(!n)return{color:'#94A3B8',label:a&&a.roomLabel||'Local'}; const f=((nodeData[n.id]||{}).fields)||{},g=nodeGravity(n),inaccessible=!!f.visite_inaccessible,nonVisited=!!f.visite_non_visite; const color=inaccessible?'#CBD5E1':nonVisited?'#64748B':g==='red'?'#DC2626':g==='orange'?'#F59E0B':f.visite_ras?'#16A34A':done(n)?'#16A34A':'#94A3B8'; return{color,inaccessible,current:n.id===S.loc,label:n.label}; },
+        centerPlanNode(nodeId) { const p=plansData[currentPlanIndex],canvas=$('planCanvas'); if(!p||!canvas||!planImageEl||!planImageEl.naturalWidth)return; const a=(p.annotations||[]).find(m=>m.type==='marker'&&m.markerKind==='room'&&m.nodeId===nodeId); if(!a)return; resizePlanCanvasToContainer(); const w=canvas.width/planDpr(),h=canvas.height/planDpr(); planView.offsetX=w/2-a.x*planView.scale; planView.offsetY=h/2-a.y*planView.scale; redrawPlan(); },
+        syncPlanToNode(nodeId) { const node=findNode(nodeId); if(!node)return; let owner=null,level=null; for(const root of planRootNodes()){if(root.id===node.id||(function has(n){return(n.children||[]).some(c=>c.id===node.id||has(c));})(root)){owner=root;level=root.type==='ae'?null:planLevelNodes(root).find(l=>l.id===S.niv)||null;break;}} if(!owner)return; const matchesCurrent=(()=>{const current=plansData[currentPlanIndex];if(!current)return false;ensurePlanContext(current);return current.ctx&&current.ctx.ebId===owner.id&&(owner.type==='ae'||current.ctx.niveauId===(level&&level.id));})(); const idx=matchesCurrent?currentPlanIndex:plansData.findIndex(p=>{ensurePlanContext(p);return p.ctx&&p.ctx.ebId===owner.id&&(owner.type==='ae'||p.ctx.niveauId===(level&&level.id));}); if(idx<0)return; plansData[idx].ctx={ebId:owner.id,niveauId:level?level.id:null}; window.__gvFocusNodeId=nodeId; if(idx!==currentPlanIndex){currentPlanIndex=idx;const sel=$('planSelect');if(sel)sel.value=String(idx);loadPlanCanvas();renderAnnotationList();renderPlanContextBar();}else{redrawPlan();} },
         plansEdit() {
             window.__planKeep = planViewSnapshot();
-            const f = $('gvFoot'), edit = f.classList.toggle('edit');
-            plansBtn();
-            if (!edit) { saveDataDebounced(true); if (typeof setPlanTool === 'function') setPlanTool('pan'); }
+            const f = $('gvFoot');
+            if (f) f.classList.add('edit');
+            saveDataDebounced(true);
             setTimeout(renderPlansUI, 50);
         },
         showPlan() { S.planVisible = !S.planVisible; render(); if (S.planVisible) { try { planResetView(); } catch (e) {} } },
@@ -5226,6 +5861,7 @@ const gv = (function () {
             $('gvOverlay').classList.add('open'); document.body.style.overflow = 'hidden';
             plansMount();
             render(true);
+            if(S.loc||S.niv)this.syncPlanToNode(S.loc||S.niv);
         },
         // quit() renvoie true si le parcours a bien été quitté, false si l'agent a annulé
         async quit() {
@@ -5240,15 +5876,24 @@ const gv = (function () {
             if (S.pend.length) { deletePhotos(S.pend); resetAnom(); }
             if (w === 'niv') { S.niv = S.loc = null; persist(); go('niveau'); }
         },
-        pickNiv(id) { logAction('passage_niveau', id); S.niv = id; S.loc = nextTodo(findNode(id), id); persist(); go('local'); },
-        pickLoc(id) { if (S.loc && S.loc !== id) S.resume = S.loc; S.loc = id; logAction('passage_local', id); saveDataDebounced(false); render(); },
+        pickNiv(id) {
+            logAction('passage_niveau', id);
+            S.niv = id;
+            const lv = findNode(id);
+            const todo = nextTodo(lv, id);
+            // Même si tout est déjà renseigné, garder un local sélectionné pour permettre sa relecture.
+            const firstLocal = items(lv).find(n => n.id !== id);
+            S.loc = todo || (firstLocal ? firstLocal.id : id);
+            persist(); go('local'); this.syncPlanToNode(S.loc || id);
+        },
+        pickLoc(id) { const roomList = document.querySelector('.gv-room-list'); const keepRoomListOpen = !!(roomList && roomList.open); if (S.loc && S.loc !== id) S.resume = S.loc; S.loc = id; logAction('passage_local', id); saveDataDebounced(false); render(); if (keepRoomListOpen) { const refreshedRoomList = document.querySelector('.gv-room-list'); if (refreshedRoomList) refreshedRoomList.open = true; } this.syncPlanToNode(id); },
         ras() {
             const node = S.loc && findNode(S.loc); if (!node) return;
             if (nodeOwnGravity(node)) { showToast('Ce local a déjà des anomalies : RAS impossible.', 'error'); return; }
             if (globalFiches.some(g => (g.nodes || []).includes(node.id))) { showToast('Ce local est concerné par une fiche globale : RAS impossible.', 'error'); return; }
             const f = nd(node.id).fields;
-            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif };
-            f.visite_ras = 'oui'; delete f.visite_inaccessible; delete f.visite_inaccessible_motif; logAction('ras', node.id);
+            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif, visite_non_visite: f.visite_non_visite };
+            f.visite_ras = 'oui'; delete f.visite_inaccessible; delete f.visite_inaccessible_motif; delete f.visite_non_visite; logAction('ras', node.id);
             S.last = { type: 'flag', id: node.id, prev };
             refresh(); S.loc = nextTodo(findNode(S.niv), node.id);
             snack(`✅ ${node.label} : RAS enregistré`); render(true);
@@ -5260,11 +5905,21 @@ const gv = (function () {
             const motif = await uiPrompt('Motif (facultatif) :', { chips: ['Local fermé', 'Accès condamné', 'Absence de clé', 'Danger / interdit', 'Emprise chantier', 'Non observable'], placeholder: 'Autre motif…', okLabel: 'Marquer inaccessible', maxLength: 120 });
             if (motif === null) return;
             const f = nd(node.id).fields;
-            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif };
-            delete f.visite_ras; f.visite_inaccessible = 'oui'; f.visite_inaccessible_motif = motif; logAction('inaccessible', node.id, motif);
+            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif, visite_non_visite: f.visite_non_visite };
+            delete f.visite_ras; delete f.visite_non_visite; f.visite_inaccessible = 'oui'; f.visite_inaccessible_motif = motif; logAction('inaccessible', node.id, motif);
             S.last = { type: 'flag', id: node.id, prev };
             refresh(); S.loc = nextTodo(findNode(S.niv), node.id);
-            snack(`🚫 ${node.label} : marqué inaccessible / non visité`); render(true);
+            snack(`🚫 ${node.label} : marqué non observable / inaccessible`); render(true);
+        },
+        notVisited() {
+            const node = S.loc && findNode(S.loc); if (!node) return;
+            if (nodeGravity(node)) { showToast('Ce local a déjà des anomalies enregistrées.', 'error'); return; }
+            const f = nd(node.id).fields;
+            const prev = { visite_ras: f.visite_ras, visite_inaccessible: f.visite_inaccessible, visite_inaccessible_motif: f.visite_inaccessible_motif, visite_non_visite: f.visite_non_visite };
+            delete f.visite_ras; delete f.visite_inaccessible; delete f.visite_inaccessible_motif; f.visite_non_visite = 'oui';
+            logAction('non_visite', node.id); S.last = { type: 'flag', id: node.id, prev };
+            refresh(); S.loc = nextTodo(findNode(S.niv), node.id);
+            snack(`⏭️ ${node.label} : marqué non visité`); render(true);
         },
         // Annulation générique : "flag" (RAS / inaccessible) restaure les 3 champs mémorisés ;
         // "anom" (anomalie du formulaire guidé) restaure la valeur du critère, l'observation
@@ -5278,6 +5933,7 @@ const gv = (function () {
                 if (l.type === 'flag') {
                     Object.entries(l.prev).forEach(([k, v]) => { if (v === undefined) delete d.fields[k]; else d.fields[k] = v; });
                 } else if (l.type === 'anom') {
+                    if (l.prevNonVisite === undefined) delete d.fields.visite_non_visite; else d.fields.visite_non_visite = l.prevNonVisite;
                     if (l.prevVal === undefined) delete d.fields[l.field]; else d.fields[l.field] = l.prevVal;
                     if (l.crField) { if (l.prevCr === undefined) delete d.fields[l.crField]; else d.fields[l.crField] = l.prevCr; }
                     if (l.delaiField) { if (l.prevDelai === undefined) delete d.fields[l.delaiField]; else d.fields[l.delaiField] = l.prevDelai; }
@@ -5364,9 +6020,9 @@ const gv = (function () {
         save() {
             const c = curCrit(); if (!c || !S.opt) return;
             const d = nd(S.loc);
-            const prevVal = d.fields[c.name], prevObs = d.fields.obs_node, addedPhotos = S.pend.slice();
+            const prevVal = d.fields[c.name], prevObs = d.fields.obs_node, prevNonVisite = d.fields.visite_non_visite, addedPhotos = S.pend.slice();
             const prevCr = d.fields[critKey(c.name)], prevLien = d.fields[lienKey(c.name)], prevDelai = d.fields[c.name + '__delai'];
-            d.fields[c.name] = S.opt; delete d.fields.visite_ras; delete d.fields.visite_inaccessible; delete d.fields.visite_inaccessible_motif;
+            d.fields[c.name] = S.opt; delete d.fields.visite_ras; delete d.fields.visite_inaccessible; delete d.fields.visite_inaccessible_motif; delete d.fields.visite_non_visite;
             if (S.cr && (c.options ? isDisorder(c, S.opt) : true)) d.fields[critKey(c.name)] = S.cr; else delete d.fields[critKey(c.name)];
             if (c.options ? isDisorder(c, S.opt) : true) { if (S.delai) d.fields[c.name + '__delai'] = S.delai; } else delete d.fields[c.name + '__delai'];
             if (S.lien && !(S.lien.n === S.loc && S.lien.f === c.name) && lienTarget(S.lien)) d.fields[lienKey(c.name)] = JSON.stringify(S.lien); // lien vers un autre désordre
@@ -5377,7 +6033,7 @@ const gv = (function () {
             S.saved = { crit: c.critere, val: S.opt, g: c.options ? gravityOf(c, S.opt) : 'orange', cr: S.cr, lien: lienTexts(S.loc, c.name).join(' ; ') };
             logAction('anomalie', S.loc, c.critere + ' : ' + S.opt + (S.cr ? ' (' + critLabel(S.cr) + ')' : ''));
             try { S.saved.pin = trkPlaceAnomaly(S.loc, c.name); } catch (e) { /* épingle facultative */ }
-            S.last = { type: 'anom', id: S.loc, field: c.name, prevVal, prevObs, addedPhotos, prevCr, crField: critKey(c.name), prevLien, lienField: lienKey(c.name), prevDelai, delaiField: c.name + '__delai' };
+            S.last = { type: 'anom', id: S.loc, field: c.name, prevVal, prevObs, prevNonVisite, addedPhotos, prevCr, crField: critKey(c.name), prevLien, lienField: lienKey(c.name), prevDelai, delaiField: c.name + '__delai' };
             resetAnom(); refresh(); go('suite');
         },
         next() { S.loc = nextTodo(findNode(S.niv), S.loc); go('local'); },
